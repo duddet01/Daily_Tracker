@@ -1,0 +1,84 @@
+# Daily Tracker
+
+A personal health tracker that runs in your browser: calories, workouts, water, no-sugar streak, medicines, sleep, mood and stress, daily motivation, and an optional free AI coach. No install, no account, no build step. All data stays in your browser's localStorage.
+
+## How to open it
+
+**Quickest:** double-click `index.html`. It opens in Chrome or Edge and everything works.
+
+**Recommended** (lets you install it as an app and makes notifications more reliable):
+
+```bash
+cd DailyTracker
+python -m http.server 8000
+```
+Then open http://localhost:8000. In Chrome or Edge, click the install icon in the address bar to install it as a desktop app.
+
+**On your phone:** host the folder for free on GitHub Pages or Netlify, open the link in Chrome on Android, then use *Add to Home screen*.
+
+## Features → checklist
+
+| # | Your requirement | Where |
+|---|---|---|
+| 1 | Food from a typed prompt, daily calorie total, detailed deficit analysis | **Food** tab + **Today** dashboard |
+| 2 | Workout log (type, time, intensity) with calories burned, plus a stopwatch and steps | **Workout** |
+| 3 | Gender, age, height, weight, activity, goal (deficit / maintain / muscle gain) | **Profile** |
+| 4 | Water tracker + reminders; no-sugar streak | **Water & Sugar** |
+| 5 | Medicine schedule, tick-off and reminders, 7-day adherence | **Medicines** |
+| 6 | Motivational quote of the day | Top of **Today** |
+| 7 | Free AI agent | **AI Coach** (works offline; optional free API) |
+| 8 | Sleep: tap start/stop, or enter times manually | **Sleep** |
+| 9 | Mood and stress check-ins, breathing, meditation timer, guided yoga, pranayama | **Mind** |
+
+## How the numbers are calculated
+
+- **BMR:** Mifflin–St Jeor equation.
+- **Maintenance:** BMR × activity level (activity outside logged workouts) + workout calories + steps above your usual baseline.
+- **Target:** maintenance − 250 / 500 / 750 kcal for fat loss (never below 1200 kcal for women or 1500 for men), or + 200 / 300 / 450 for muscle gain.
+- **Workout burn:** (MET − 1) × 3.5 × kg ÷ 200 × minutes. Resting burn is already counted in maintenance, so it isn't counted twice.
+- **Protein:** 1.8 g/kg when cutting or bulking, 1.2 g/kg for maintenance.
+- **Water:** 35 ml × kg + 10 ml per workout minute.
+- **Weekly projection:** average daily balance × 7 ÷ 7700 kcal per kg.
+
+Food values are typical home-style estimates (about 200 foods, mostly Indian). Expect ±10–20%. Use the weekly trend, not any single day.
+
+## Food prompt tips
+
+The parser understands quantities and units:
+`2 roti, 1 bowl dal, 200g rice and a banana` · `half a bowl paneer butter masala` · `1 plate pani puri` · `chai no sugar` · `2 glasses of water` (goes to the water tracker).
+
+Anything it doesn't recognise is flagged. You can add it once as a custom food and it will be recognised from then on. If you connect an AI, unrecognised items are looked up automatically. You can also tick **Use AI** to let the AI read the whole prompt.
+
+## Free AI setup (optional)
+
+Go to Profile → *Free AI coach setup*, then:
+
+- **Google Gemini:** get a free key at https://aistudio.google.com/apikey, choose "Google Gemini", paste the key, and click **Fetch models**. Pick a "flash" model, then **Test connection**.
+- **Groq:** free key at https://console.groq.com/keys.
+- **OpenRouter:** free key at https://openrouter.ai/keys; pick a model ending in `:free`.
+- **Ollama:** fully local and private. Install Ollama, run `ollama pull llama3.2`, and allow the browser to reach it by setting the environment variable `OLLAMA_ORIGINS=*` before starting Ollama.
+
+The coach sends the AI a short summary of the day (profile, food, workouts, water, sleep, mood) so its answers are personal. Free tiers may use your prompts to improve their models, so check each provider's terms. Without a key, the built-in offline coach still answers questions about meals, protein, deficit, workouts, sleep, stress and sugar.
+
+## Reminders
+
+Reminders for water, medicines and bedtime fire while the app is open in a tab or installed as an app. Click **Allow notifications** in Profile to get system pop-ups. A browser web app can't wake itself when fully closed, so keep it pinned in a background tab.
+
+## Files
+
+```
+index.html            layout
+css/styles.css        styling (light + dark)
+js/data.js            food database, exercises (MET), yoga, breathing, quotes
+js/app.js             all logic
+manifest.webmanifest  install-as-app metadata
+sw.js                 offline cache + notification clicks
+icon.svg              app icon
+```
+
+To add foods permanently, add a row to `FOOD_ROWS` in `js/data.js`:
+`["Name", "alias|alias", "unit", grams, kcal, protein, carbs, fat, "s" if sugary]`.
+
+Back up your data with **Export backup** in Profile. Clearing browser data erases it.
+
+*Not medical advice. Talk to a doctor before big diet changes or anything about medicines.*
