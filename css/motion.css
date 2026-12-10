@@ -506,3 +506,8 @@ body.sheet-open { overflow: hidden; }
 .wiz-typed > .sheet-type .st-in { font-size: 2.3rem; }
 .wiz-typed > .sheet-hint { margin-bottom: 14px; }
 .wiz-typed .ruler-box { margin-top: 4px; }
+/* no helper line under the type field; it only appears to explain a mistake */
+.sheet-hint:empty { display: none; }
+.sheet-type { margin-bottom: 8px; }
+.sheet-type + .sheet-hint { margin-top: -2px; margin-bottom: 6px; }
+.wiz-typed > .sheet-type { margin-bottom: 14px; }

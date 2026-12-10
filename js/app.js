@@ -1502,13 +1502,13 @@ function renderWizard(dir = '') {
       <button class="wiz-other ${d.gender === 'other' ? 'on' : ''}" data-action="wiz-set" data-k="gender" data-v="other">Other / prefer not to say</button>`;
     canNext = !!d.gender;
   } else if (s === 'age') {
-    title = 'How old are you?'; strip = 'Type it or scroll the wheel. Your metabolism changes with age.';
+    title = 'How old are you?'; strip = 'Your metabolism changes with age.';
     body = `<div class="wiz-typed" data-tf="age"><div class="wiz-wheels"><div class="big" data-mount="age"></div><span class="unit">years</span></div></div>`;
   } else if (s === 'height') {
-    title = 'What is your height?'; strip = 'Type it or slide the ruler, in centimetres (5 ft 7 in ≈ 170 cm).';
+    title = 'What is your height?'; strip = 'In centimetres (5 ft 7 in ≈ 170 cm).';
     body = `<div class="wiz-typed" data-tf="height"><div class="ruler-box light" style="width:100%"><div data-mount="height"></div></div></div>`;
   } else if (s === 'weight') {
-    title = 'What is your weight?'; strip = 'Type it or scroll the wheels. You can log changes later in Profile.';
+    title = 'What is your weight?'; strip = 'You can log changes later in Profile.';
     body = `<div class="wiz-typed" data-tf="weight"><div class="wiz-wheels"><div class="big" data-mount="wInt" style="flex:1.3"></div><span class="unit">.</span><div class="big" data-mount="wDec" style="flex:.8"></div><span class="unit">kg</span></div></div>`;
   } else if (s === 'goal') {
     title = 'What is your goal?'; strip = 'This sets your daily calorie target.';

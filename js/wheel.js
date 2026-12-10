@@ -187,7 +187,7 @@ const Picker = (() => {
       <input class="st-in" type="text" inputmode="${cfg.mode || 'text'}" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
         placeholder="${escH(cfg.placeholder || 'Type here')}" aria-label="Type a value${cfg.unit ? ' in ' + escH(cfg.unit) : ''}" />
       ${cfg.unit ? `<span class="st-unit">${escH(cfg.unit)}</span>` : ''}</label>
-      <p class="sheet-hint" aria-live="polite">${escH(cfg.hint || 'Type it, or scroll the wheel')}</p>`;
+      <p class="sheet-hint" aria-live="polite"></p>`;
   }
   // wires a type field to one or more wheels; returns { input, check() -> parsed | null | false }
   function bindTypeField(wrap, cfg, wheels) {
@@ -341,7 +341,7 @@ const Picker = (() => {
     const dp = Math.max(decs(step), step < 1 ? 1 : 0), comma = step < 1;
     const fmt = x => dp ? Number(x).toFixed(dp) : (Math.abs(x) >= 10000 ? Number(x).toLocaleString('en-IN') : String(x));
     const show = x => dp ? String(Math.round(x * 10 ** dp) / 10 ** dp) : String(x);
-    const type = { unit, mode: dp ? 'decimal' : 'numeric', placeholder: `${show(min)}–${show(max)}`, hint: 'Type it, or scroll the wheel', bad: `Enter a number from ${fmt(min)} to ${fmt(max)}`,
+    const type = { unit, mode: dp ? 'decimal' : 'numeric', placeholder: `${show(min)}–${show(max)}`, bad: `Enter a number from ${fmt(min)} to ${fmt(max)}`,
       done: v => onDone(v) };
     if (Math.abs(step - 0.1) < 1e-9) {
       const iv = Math.floor(v0 + 1e-9), dv = Math.round((v0 - iv) * 10) % 10;
@@ -367,7 +367,7 @@ const Picker = (() => {
   }
   function time({ title, value, onDone }) {
     const [h, m] = String(value || '07:00').split(':').map(Number);
-    const type = { mode: 'numeric', placeholder: 'HH:MM', hint: 'Type it (e.g. 0730 or 2215), or scroll', bad: 'Use 24-hour time, like 07:30 or 22:15', auto: autoTime,
+    const type = { mode: 'numeric', placeholder: 'HH:MM', bad: 'Use 24-hour time, like 07:30 or 22:15', auto: autoTime,
       format: ([a, b]) => `${p2(a)}:${p2(b)}`, parse: parseTime, done: v => onDone(v) };
     return open({ title, type, cols: [{ items: Wheel.range(0, 23, 1, p2), value: h || 0 }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m || 0 }],
       onDone: ([a, b]) => onDone(`${p2(a)}:${p2(b)}`) });
@@ -375,7 +375,7 @@ const Picker = (() => {
   function date({ title, value, min, max, onDone }) {
     const [y, mo, d] = String(value).split('-').map(Number);
     const y0 = Number(String(min).slice(0, 4)), y1 = Number(String(max).slice(0, 4));
-    const type = { mode: 'numeric', placeholder: 'DD/MM/YYYY', hint: 'Type it as DD/MM/YYYY, or scroll', bad: `Pick a date from ${nice(min)} to ${nice(max)}`, auto: autoDate,
+    const type = { mode: 'numeric', placeholder: 'DD/MM/YYYY', bad: `Pick a date from ${nice(min)} to ${nice(max)}`, auto: autoDate,
       format: ([dd, mm, yy]) => `${p2(Math.min(dd, new Date(yy, mm, 0).getDate()))}/${p2(mm)}/${yy}`, parse: s => parseDate(s, min, max), done: v => onDone(v) };
     return open({ title, type, cols: [{ items: Wheel.range(1, 31, 1, p2), value: d }, { items: MON.map((m, i) => ({ v: i + 1, label: m })), value: mo, flex: 1.3 }, { items: Wheel.range(y0, y1), value: y, flex: 1.3 }],
       onDone: ([dd, mm, yy]) => {
@@ -388,7 +388,7 @@ const Picker = (() => {
   function options({ title, items, value, onDone }) {
     const labels = items.map(it => plain(it.label));
     const find = s => { const q = s.trim().toLowerCase(); if (!q) return -1; let i = labels.findIndex(l => l.toLowerCase().startsWith(q)); if (i < 0) i = labels.findIndex(l => l.toLowerCase().includes(q)); return i; };
-    const type = { mode: 'text', placeholder: 'Type to search', hint: 'Type a few letters, or scroll', strict: false, done: v => onDone(v),
+    const type = { mode: 'text', placeholder: 'Type to search', strict: false, done: v => onDone(v),
       format: ([a]) => labels[items.findIndex(it => it.v === a)] || '',
       parse: s => { const i = find(s); return i < 0 ? null : { cols: [items[i].v], value: items[i].v, text: labels[i] }; } };
     return open({ title, type, cols: [{ items, value }], onDone: ([a]) => onDone(a) });
