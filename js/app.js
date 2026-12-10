@@ -557,10 +557,10 @@ const GOAL_LINE = { deficit: 'Every healthy choice counts today.', gain: 'Fuel u
 let stripView = null;
 function renderTop() {
   const t = today();
-  const lbl = view === t ? 'Today · ' + shortDate(view) : view === addDays(t, -1) ? 'Yesterday · ' + shortDate(view) : shortDate(view) + ' ' + pdate(view).getFullYear();
+  const lbl = view === t ? 'Today · ' + shortDate(view) : view === addDays(t, -1) ? 'Yesterday · ' + shortDate(view) : view === addDays(t, 1) ? 'Tomorrow · ' + shortDate(view) : shortDate(view) + ' ' + pdate(view).getFullYear();
   $('#dateLabel').innerHTML = icon('calendar') + esc(lbl) + icon('chevron-right', 'dl-chev');
   $('#helloDate').textContent = lbl;
-  $('#todayBtn').classList.toggle('hidden', view === t);
+  updateTodayBtn();
   document.documentElement.dataset.theme = S.settings.theme;
   const meta = $('meta[name="theme-color"]'); if (meta) meta.content = S.settings.theme === 'light' ? '#f3f1fa' : '#212121';
   const nm = S.profile?.name ? S.profile.name.split(' ')[0] : '';
@@ -579,6 +579,11 @@ function dayFlags(d) {
   const f = { food: x.food.length > 0, wo: x.workouts.length > 0, water: x.water.length > 0, sleep: !!x.sleep, mood: x.moods.length > 0 };
   f.any = f.food || f.wo || f.water || f.sleep || f.mood; return f;
 }
+function maxDay() {                                   // you can look ahead one month (same date next month)
+  const t = pdate(today()), d = new Date(t.getFullYear(), t.getMonth() + 1, t.getDate());
+  if (d.getDate() !== t.getDate()) d.setDate(0);       // 31 Jan -> 28/29 Feb
+  return dstr(d);
+}
 function firstLoggedDay() { return Object.keys(S.days).filter(d => dayFlags(d).any).sort()[0] || null; }
 function stripStart() {
   const t = today(); let start = addDays(t, -179);                 // about six months of days to scroll back through
@@ -587,23 +592,40 @@ function stripStart() {
   return start;
 }
 function renderStrip() {
-  const el = $('#dateStrip'), t = today(), start = stripStart();
+  const el = $('#dateStrip'), t = today(), start = stripStart(), end = maxDay();
   let fresh = false;
-  if (el.dataset.end !== t || el.dataset.start !== start) {
-    el.dataset.end = t; el.dataset.start = start; fresh = true;
-    const n = Math.round((pdate(t) - pdate(start)) / 864e5) + 1;
-    el.innerHTML = lastNDays(n, t).map(d => { const dt = pdate(d); return `<button class="day" data-action="day" data-d="${d}" title="${shortDate(d)}"><small>${DOW[dt.getDay()].slice(0, 2)}</small><b>${dt.getDate()}</b><i></i></button>`; }).join('');
+  if (el.dataset.end !== end || el.dataset.start !== start) {
+    el.dataset.end = end; el.dataset.start = start; fresh = true;
+    const n = Math.round((pdate(end) - pdate(start)) / 864e5) + 1;
+    el.innerHTML = lastNDays(n, end).map(d => { const dt = pdate(d); return `<button class="day" data-action="day" data-d="${d}" title="${shortDate(d)}"><small>${DOW[dt.getDay()].slice(0, 2)}</small><b>${dt.getDate()}</b><i></i></button>`; }).join('');
   }
   $$('.day', el).forEach(b => {
     const d = b.dataset.d;
-    b.classList.toggle('on', d === view); b.classList.toggle('today', d === t);
+    b.classList.toggle('on', d === view); b.classList.toggle('today', d === t); b.classList.toggle('future', d > t);
     b.classList.toggle('has', dayFlags(d).any);
   });
-  if (fresh || stripView !== view) {
-    stripView = view;
-    const sel = el.querySelector('.day.on');
-    if (sel) requestAnimationFrame(() => el.scrollTo({ left: sel.offsetLeft - el.clientWidth / 2 + sel.offsetWidth / 2, behavior: fresh ? 'auto' : 'smooth' }));
-  }
+  if (fresh) { stripView = view; requestAnimationFrame(() => { centerStrip(view, false); updateTodayBtn(); }); }
+  else if (stripView !== view) { stripView = view; requestAnimationFrame(() => { if (!stripShows(view, 24)) centerStrip(view, true); setTimeout(updateTodayBtn, 600); }); }
+  updateTodayBtn();
+}
+// is that day's tile fully on screen (with some margin)?
+function stripShows(d, margin = 0) {
+  const el = $('#dateStrip'), b = el.querySelector(`.day[data-d="${d}"]`); if (!b) return false;
+  return b.offsetLeft >= el.scrollLeft + margin && b.offsetLeft + b.offsetWidth <= el.scrollLeft + el.clientWidth - margin;
+}
+function centerStrip(d, smooth) {
+  const el = $('#dateStrip'), b = el.querySelector(`.day[data-d="${d}"]`); if (!b) return;
+  const target = clamp(b.offsetLeft - el.clientWidth / 2 + b.offsetWidth / 2, 0, el.scrollWidth - el.clientWidth);
+  if (!smooth || FX.reduced()) { el.scrollLeft = target; return; }
+  // far away (weeks or months): jump most of the way, then glide the last stretch
+  const far = el.clientWidth * 1.5;
+  if (Math.abs(target - el.scrollLeft) > far) el.scrollLeft = target - Math.sign(target - el.scrollLeft) * far;
+  el.scrollTo({ left: target, behavior: 'smooth' });
+}
+// "Back to today" shows when another day is picked or today has been scrolled out of sight
+function updateTodayBtn() {
+  const btn = $('#todayBtn'); if (!btn) return;
+  btn.classList.toggle('hidden', view === today() && stripShows(today()));
 }
 /* ---------- month calendar (opens from the date label or the calendar button) ---------- */
 const CAL_DOTS = [['food', 'Food'], ['wo', 'Workout'], ['water', 'Water'], ['sleep', 'Sleep']];
@@ -612,8 +634,8 @@ function openCalendar() {
   if (calOpen) return;
   const t = today(), p2 = n => String(n).padStart(2, '0');
   const mAdd = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; };
-  const maxM = t.slice(0, 7), first = firstLoggedDay();
-  let minM = mAdd(maxM, -12); if (first && first.slice(0, 7) < minM) minM = first.slice(0, 7);
+  const last = maxDay(), maxM = last.slice(0, 7), first = firstLoggedDay();
+  let minM = mAdd(t.slice(0, 7), -12); if (first && first.slice(0, 7) < minM) minM = first.slice(0, 7);
   let m = view.slice(0, 7);
   const root = document.createElement('div'); root.className = 'sheet cal-sheet';
   root.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Calendar"><div class="sheet-grip"></div>
@@ -623,7 +645,8 @@ function openCalendar() {
       <button type="button" class="icon-btn sm" data-m="1" aria-label="Next month">${icon('chevron-right')}</button></div>
     <div class="cal-week">${DOW.map(w => `<span>${w.slice(0, 2)}</span>`).join('')}</div>
     <div class="cal-grid-wrap"><div class="cal-grid"></div></div>
-    <div class="cal-foot"><span class="cal-count"></span><span class="cal-legend">${CAL_DOTS.map(([k, l]) => `<span><i class="cd-${k}"></i>${l}</span>`).join('')}</span></div></div>`;
+    <div class="cal-foot"><span class="cal-count"></span><span class="cal-legend">${CAL_DOTS.map(([k, l]) => `<span><i class="cd-${k}"></i>${l}</span>`).join('')}</span></div>
+    <div class="cal-foot cal-keys"><span class="cal-key"><b style="background:var(--lime)"></b>Today</span><span class="cal-key"><b style="background:var(--purple)"></b>Selected day</span></div></div>`;
   document.body.appendChild(root); document.body.classList.add('sheet-open');
   const grid = root.querySelector('.cal-grid');
   const render = dir => {
@@ -631,9 +654,9 @@ function openCalendar() {
     let html = '', logged = 0;
     for (let i = 0; i < firstDow; i++) html += '<span class="cal-d blank"></span>';
     for (let d = 1; d <= n; d++) {
-      const key = `${m}-${p2(d)}`, f = dayFlags(key), future = key > t;
+      const key = `${m}-${p2(d)}`, f = dayFlags(key), future = key > last, ahead = key > t && !future;
       if (f.any) logged++;
-      const cls = ['cal-d', key === t ? 'today' : '', key === view ? 'on' : '', f.any ? 'has' : '', future ? 'future' : ''].join(' ');
+      const cls = ['cal-d', key === t ? 'today' : '', key === view ? 'on' : '', f.any ? 'has' : '', future ? 'future' : '', ahead ? 'ahead' : ''].join(' ');
       const dots = CAL_DOTS.filter(([k]) => f[k]).map(([k]) => `<i class="cd-${k}"></i>`).join('') || (f.mood ? '<i class="cd-mood"></i>' : '');
       html += `<button type="button" class="${cls}" data-d="${key}" ${future ? 'disabled' : ''} aria-label="${shortDate(key)}${f.any ? ', has entries' : ''}"><span>${d}</span><em>${dots}</em></button>`;
     }
@@ -674,7 +697,7 @@ function openCalendar() {
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('in')));
 }
 function changeDay(d) {
-  if (!d || d > today() || d === view) return;
+  if (!d || d > maxDay() || d === view) return;
   const dir = d > view ? 'fwd' : 'back';
   view = d; pending = null; renderAll();
   const sec = $('#tab-' + currentTab);
@@ -1189,7 +1212,7 @@ const ACTIONS = {
   'goto': el => goTab(el.dataset.tab),
   'prev-day': () => changeDay(addDays(view, -1)),
   'next-day': () => changeDay(addDays(view, 1)),
-  'go-today': () => changeDay(today()),
+  'go-today': () => { const t = today(); if (view !== t) changeDay(t); else centerStrip(t, true); setTimeout(updateTodayBtn, 600); },
   'open-cal': () => openCalendar(),
   'day': el => changeDay(el.dataset.d),
   'pick': el => openPickFor(el),
@@ -1583,7 +1606,25 @@ function init() {
   enhanceSelects(); buildWheels(); FX.initRipples();
   // swipeable chip rows: mouse wheel scrolls sideways on laptops, and the edge fade hides at the end
   const strip = $('#dateStrip');
-  strip.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  let wTarget = null, wRaf = 0;
+  const wStop = () => { if (wRaf) cancelAnimationFrame(wRaf); wRaf = 0; wTarget = null; };
+  strip.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;            // trackpad sideways swipe: leave it to the browser
+    const max = strip.scrollWidth - strip.clientWidth, base = wTarget ?? strip.scrollLeft;
+    const next = clamp(base + e.deltaY * (e.deltaMode === 1 ? 40 : 1), 0, max);
+    if (next === base) return;                                        // already at an end: let the page scroll
+    e.preventDefault(); wTarget = next;
+    if (!wRaf) {
+      const step = () => {
+        const d = wTarget - strip.scrollLeft;
+        if (Math.abs(d) < 1) { strip.scrollLeft = wTarget; wStop(); return; }
+        strip.scrollLeft += Math.abs(d * .2) < 1 ? Math.sign(d) : d * .2; wRaf = requestAnimationFrame(step);
+      };
+      wRaf = requestAnimationFrame(step);
+    }
+  }, { passive: false });
+  strip.addEventListener('pointerdown', wStop);
+  let sRaf = 0; strip.addEventListener('scroll', () => { if (!sRaf) sRaf = requestAnimationFrame(() => { sRaf = 0; updateTodayBtn(); }); }, { passive: true });
   let drag = null;
   strip.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; drag = { x: e.clientX, l: strip.scrollLeft, moved: false }; });
   window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 5) { drag.moved = true; strip.classList.add('dragging'); } if (drag.moved) strip.scrollLeft = drag.l - dx; });

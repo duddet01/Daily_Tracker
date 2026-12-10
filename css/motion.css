@@ -439,7 +439,6 @@ body.sheet-open { overflow: hidden; }
 .cal-d.today { box-shadow: inset 0 0 0 2px var(--purple-2); }
 .cal-d.on { background: var(--lime); color: var(--on-lime); box-shadow: 0 8px 20px rgba(226,241,99,.3); transform: scale(1.06); }
 .cal-d.on em i { box-shadow: 0 0 0 1.5px rgba(0,0,0,.25); }
-.cal-d.future { opacity: .3; cursor: default; }
 .cal-d:not(.future):not(.blank):active { transform: scale(.92); }
 .cal-foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: .78rem; color: var(--muted); }
 .cal-count { font-weight: 600; color: var(--ink); }
@@ -451,6 +450,28 @@ body.sheet-open { overflow: hidden; }
 @keyframes calR { from { opacity: 0; transform: translateX(-40px); } }
 [data-theme="light"] .cal-d { background: #f3f1fa; }
 [data-theme="light"] .cal-d.has { background: var(--purple-soft); }
-[data-theme="light"] .cal-d.on { background: var(--lime); }
 .cal-d.blank, [data-theme="light"] .cal-d.blank { background: none; box-shadow: none; }
 [data-theme="light"] .cd-food { background: #b8c92c; }
+
+/* ---------- today is always lime; the day you pick is purple ---------- */
+.dstrip { -webkit-mask-image: none; mask-image: none; scroll-behavior: auto; }
+.dstrip .day.today { background: var(--lime); color: var(--on-lime); box-shadow: 0 8px 20px rgba(226,241,99,.22); }
+.dstrip .day.today b { color: var(--on-lime); }
+.dstrip .day.today.has i { background: var(--on-lime); }
+.dstrip .day.on:not(.today) { background: var(--purple); color: rgba(255,255,255,.85); box-shadow: 0 10px 24px rgba(137,108,254,.45); }
+.dstrip .day.on:not(.today) b { color: #fff; }
+.dstrip .day.on:not(.today).has i { background: #fff; }
+.dstrip .day.today.on { box-shadow: 0 10px 26px rgba(226,241,99,.38); }
+.dstrip .day.future:not(.on) { opacity: .6; }
+#todayBtn .ic { width: 14px; height: 14px; }
+
+.cal-sheet .cal-d.today { background: var(--lime); color: var(--on-lime); box-shadow: 0 6px 16px rgba(226,241,99,.25); }
+.cal-sheet .cal-d.today em i { box-shadow: 0 0 0 1.5px rgba(0,0,0,.3); }
+.cal-sheet .cal-d.on:not(.today) { background: var(--purple); color: #fff; box-shadow: 0 8px 20px rgba(137,108,254,.4); transform: scale(1.06); }
+.cal-sheet .cal-d.on:not(.today) em i { box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); }
+.cal-sheet .cal-d.today.on { transform: scale(1.06); }
+.cal-sheet .cal-d.ahead:not(.on) { opacity: .6; }
+.cal-sheet .cal-d.future { opacity: .25; cursor: default; }
+.cal-key { display: inline-flex; align-items: center; gap: 5px; }
+.cal-key b { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.cal-keys { margin-top: 8px; justify-content: flex-start; gap: 16px; }
