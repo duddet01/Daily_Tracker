@@ -558,7 +558,7 @@ let stripView = null;
 function renderTop() {
   const t = today();
   const lbl = view === t ? 'Today · ' + shortDate(view) : view === addDays(t, -1) ? 'Yesterday · ' + shortDate(view) : shortDate(view) + ' ' + pdate(view).getFullYear();
-  $('#dateLabel').innerHTML = icon('calendar') + esc(lbl);
+  $('#dateLabel').innerHTML = icon('calendar') + esc(lbl) + icon('chevron-right', 'dl-chev');
   $('#helloDate').textContent = lbl;
   $('#todayBtn').classList.toggle('hidden', view === t);
   document.documentElement.dataset.theme = S.settings.theme;
@@ -573,23 +573,105 @@ function renderTop() {
   }
   renderStrip();
 }
+// what was logged on a day (used for the dots in the date strip and the calendar)
+function dayFlags(d) {
+  const x = S.days[d]; if (!x) return { food: false, wo: false, water: false, sleep: false, mood: false, any: false };
+  const f = { food: x.food.length > 0, wo: x.workouts.length > 0, water: x.water.length > 0, sleep: !!x.sleep, mood: x.moods.length > 0 };
+  f.any = f.food || f.wo || f.water || f.sleep || f.mood; return f;
+}
+function firstLoggedDay() { return Object.keys(S.days).filter(d => dayFlags(d).any).sort()[0] || null; }
+function stripStart() {
+  const t = today(); let start = addDays(t, -179);                 // about six months of days to scroll back through
+  const first = firstLoggedDay(); if (first && first < start) start = first < addDays(t, -730) ? addDays(t, -730) : first;
+  if (view < start) start = addDays(view, -14);
+  return start;
+}
 function renderStrip() {
-  const el = $('#dateStrip'), t = today();
+  const el = $('#dateStrip'), t = today(), start = stripStart();
   let fresh = false;
-  if (el.dataset.end !== t) {
-    el.dataset.end = t; fresh = true;
-    el.innerHTML = lastNDays(60, t).map(d => { const dt = pdate(d); return `<button class="day" data-action="day" data-d="${d}" title="${shortDate(d)}"><small>${DOW[dt.getDay()].slice(0, 2)}</small><b>${dt.getDate()}</b><i></i></button>`; }).join('');
+  if (el.dataset.end !== t || el.dataset.start !== start) {
+    el.dataset.end = t; el.dataset.start = start; fresh = true;
+    const n = Math.round((pdate(t) - pdate(start)) / 864e5) + 1;
+    el.innerHTML = lastNDays(n, t).map(d => { const dt = pdate(d); return `<button class="day" data-action="day" data-d="${d}" title="${shortDate(d)}"><small>${DOW[dt.getDay()].slice(0, 2)}</small><b>${dt.getDate()}</b><i></i></button>`; }).join('');
   }
   $$('.day', el).forEach(b => {
-    const d = b.dataset.d, x = S.days[d];
+    const d = b.dataset.d;
     b.classList.toggle('on', d === view); b.classList.toggle('today', d === t);
-    b.classList.toggle('has', !!x && (x.food.length > 0 || x.workouts.length > 0 || x.water.length > 0 || !!x.sleep || x.moods.length > 0));
+    b.classList.toggle('has', dayFlags(d).any);
   });
   if (fresh || stripView !== view) {
     stripView = view;
     const sel = el.querySelector('.day.on');
     if (sel) requestAnimationFrame(() => el.scrollTo({ left: sel.offsetLeft - el.clientWidth / 2 + sel.offsetWidth / 2, behavior: fresh ? 'auto' : 'smooth' }));
   }
+}
+/* ---------- month calendar (opens from the date label or the calendar button) ---------- */
+const CAL_DOTS = [['food', 'Food'], ['wo', 'Workout'], ['water', 'Water'], ['sleep', 'Sleep']];
+let calOpen = null;
+function openCalendar() {
+  if (calOpen) return;
+  const t = today(), p2 = n => String(n).padStart(2, '0');
+  const mAdd = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; };
+  const maxM = t.slice(0, 7), first = firstLoggedDay();
+  let minM = mAdd(maxM, -12); if (first && first.slice(0, 7) < minM) minM = first.slice(0, 7);
+  let m = view.slice(0, 7);
+  const root = document.createElement('div'); root.className = 'sheet cal-sheet';
+  root.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel" role="dialog" aria-modal="true" aria-label="Calendar"><div class="sheet-grip"></div>
+    <div class="sheet-head"><button type="button" class="sheet-link" data-x>Close</button><b>Calendar</b><button type="button" class="sheet-link ok" data-today>Today</button></div>
+    <div class="cal-nav"><button type="button" class="icon-btn sm" data-m="-1" aria-label="Previous month">${icon('chevron-left')}</button>
+      <div class="cal-title" aria-live="polite"></div>
+      <button type="button" class="icon-btn sm" data-m="1" aria-label="Next month">${icon('chevron-right')}</button></div>
+    <div class="cal-week">${DOW.map(w => `<span>${w.slice(0, 2)}</span>`).join('')}</div>
+    <div class="cal-grid-wrap"><div class="cal-grid"></div></div>
+    <div class="cal-foot"><span class="cal-count"></span><span class="cal-legend">${CAL_DOTS.map(([k, l]) => `<span><i class="cd-${k}"></i>${l}</span>`).join('')}</span></div></div>`;
+  document.body.appendChild(root); document.body.classList.add('sheet-open');
+  const grid = root.querySelector('.cal-grid');
+  const render = dir => {
+    const [y, mo] = m.split('-').map(Number), firstDow = new Date(y, mo - 1, 1).getDay(), n = new Date(y, mo, 0).getDate();
+    let html = '', logged = 0;
+    for (let i = 0; i < firstDow; i++) html += '<span class="cal-d blank"></span>';
+    for (let d = 1; d <= n; d++) {
+      const key = `${m}-${p2(d)}`, f = dayFlags(key), future = key > t;
+      if (f.any) logged++;
+      const cls = ['cal-d', key === t ? 'today' : '', key === view ? 'on' : '', f.any ? 'has' : '', future ? 'future' : ''].join(' ');
+      const dots = CAL_DOTS.filter(([k]) => f[k]).map(([k]) => `<i class="cd-${k}"></i>`).join('') || (f.mood ? '<i class="cd-mood"></i>' : '');
+      html += `<button type="button" class="${cls}" data-d="${key}" ${future ? 'disabled' : ''} aria-label="${shortDate(key)}${f.any ? ', has entries' : ''}"><span>${d}</span><em>${dots}</em></button>`;
+    }
+    grid.innerHTML = html;
+    root.querySelector('.cal-title').textContent = new Date(y, mo - 1, 1).toLocaleString('en', { month: 'long', year: 'numeric' });
+    root.querySelector('.cal-count').textContent = logged ? `${logged} day${logged > 1 ? 's' : ''} logged` : 'Nothing logged this month';
+    root.querySelector('[data-m="-1"]').disabled = m <= minM;
+    root.querySelector('[data-m="1"]').disabled = m >= maxM;
+    if (dir && !FX.reduced()) { grid.classList.remove('cal-l', 'cal-r'); void grid.offsetWidth; grid.classList.add(dir > 0 ? 'cal-l' : 'cal-r'); }
+  };
+  const go = dir => { const nm = mAdd(m, dir); if (nm < minM || nm > maxM) { FX.buzz(4); return; } m = nm; render(dir); FX.buzz(5); };
+  const panel = root.querySelector('.sheet-panel');
+  const close = () => {
+    if (calOpen !== root) return; calOpen = null;
+    document.removeEventListener('keydown', onKey); document.body.classList.remove('sheet-open');
+    root.classList.remove('in'); root.classList.add('out'); setTimeout(() => root.remove(), 330);
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+  document.addEventListener('keydown', onKey);
+  root.querySelector('.sheet-bg').onclick = close;
+  root.querySelector('[data-x]').onclick = close;
+  root.querySelector('[data-today]').onclick = () => { close(); changeDay(t); };
+  root.querySelectorAll('[data-m]').forEach(b => { b.onclick = () => go(Number(b.dataset.m)); });
+  grid.addEventListener('click', e => { const b = e.target.closest('.cal-d[data-d]'); if (!b || b.disabled) return; close(); changeDay(b.dataset.d); });
+  // swipe the month sideways to change it, or pull the top bar down to close
+  let sx = null, sy = 0;
+  grid.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; });
+  grid.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx, dy = e.clientY - sy; sx = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) { grid.dataset.swiped = '1'; go(dx < 0 ? 1 : -1); setTimeout(() => delete grid.dataset.swiped, 0); } });
+  grid.addEventListener('click', e => { if (grid.dataset.swiped) e.stopImmediatePropagation(); }, true);
+  root.querySelectorAll('.sheet-grip, .sheet-head').forEach(h => h.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    const y0 = e.clientY; let dy = 0; panel.style.transition = 'none';
+    const mv = ev => { dy = Math.max(0, ev.clientY - y0); panel.style.transform = `translateY(${dy}px)`; };
+    const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); panel.style.transition = ''; panel.style.transform = ''; if (dy > 90) close(); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  }));
+  calOpen = root; render(0);
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('in')));
 }
 function changeDay(d) {
   if (!d || d > today() || d === view) return;
@@ -1108,6 +1190,7 @@ const ACTIONS = {
   'prev-day': () => changeDay(addDays(view, -1)),
   'next-day': () => changeDay(addDays(view, 1)),
   'go-today': () => changeDay(today()),
+  'open-cal': () => openCalendar(),
   'day': el => changeDay(el.dataset.d),
   'pick': el => openPickFor(el),
   'toggle-theme': () => { S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark'; save(); renderAll(); },
@@ -1499,6 +1582,13 @@ function init() {
   $('#mealSel').value = defaultMeal();
   enhanceSelects(); buildWheels(); FX.initRipples();
   // swipeable chip rows: mouse wheel scrolls sideways on laptops, and the edge fade hides at the end
+  const strip = $('#dateStrip');
+  strip.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  let drag = null;
+  strip.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.button !== 0) return; drag = { x: e.clientX, l: strip.scrollLeft, moved: false }; });
+  window.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 5) { drag.moved = true; strip.classList.add('dragging'); } if (drag.moved) strip.scrollLeft = drag.l - dx; });
+  window.addEventListener('pointerup', () => { if (!drag) return; const moved = drag.moved; drag = null; strip.classList.remove('dragging'); if (moved) { strip.dataset.dragged = '1'; setTimeout(() => delete strip.dataset.dragged, 0); } });
+  strip.addEventListener('click', e => { if (strip.dataset.dragged) { e.stopPropagation(); e.preventDefault(); } }, true);
   $$('.chips.scroll').forEach(row => {
     const edge = () => row.classList.toggle('at-end', row.scrollLeft + row.clientWidth >= row.scrollWidth - 4);
     row.addEventListener('scroll', edge, { passive: true });
@@ -1514,6 +1604,7 @@ function init() {
   $('#woType').addEventListener('change', () => renderWorkout());
   $('#medMin').addEventListener('change', () => { if (!medi.running) $('#medWatch').textContent = fmtMS(Number($('#medMin').value) * 60); });
   document.addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input[data-pick]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPickFor(e.target); } });
+  $('#dateLabel').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCalendar(); } });
   const onScroll = () => document.body.classList.toggle('scrolled', window.scrollY > 14);
   window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
   $('#stressIn').addEventListener('input', e => { $('#stressVal').textContent = e.target.value; });
