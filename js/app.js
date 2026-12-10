@@ -363,8 +363,8 @@ function notify(title, body, tab) {
   if (S.settings.sound) beep();
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
-      if (swReg) swReg.showNotification(title, { body, icon: 'icon.svg', tag: title });
-      else { const n = new Notification(title, { body, icon: 'icon.svg', tag: title }); n.onclick = () => { window.focus(); if (tab) goTab(tab); }; }
+      if (swReg) swReg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: title });
+      else { const n = new Notification(title, { body, icon: 'icons/icon-192.png', tag: title }); n.onclick = () => { window.focus(); if (tab) goTab(tab); }; }
     } catch (e) { /* ignore */ }
   }
 }
