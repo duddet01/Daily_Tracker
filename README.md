@@ -18,10 +18,13 @@ Then open http://localhost:8000. In Chrome or Edge, click the install icon in th
 
 ## Look & feel
 
-Dark violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community. It was rebuilt from scratch in HTML/CSS, with no assets copied. Features:
-- Phone-first layout with a bottom tab bar (Home, Food, Workout, Coach, Profile) and quick tiles for Water, Sleep, Medicines and Mind
-- Guided setup wizard (gender, age, height, weight, goal, activity) that you can re-run from Profile → *Guided setup*
-- Light theme available with the ☀/🌙 button
+A dark violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community. It was rebuilt from scratch in HTML/CSS, with no assets copied.
+
+- **Logo:** a DT monogram inside a progress ring, used for the app icon, splash screen and header. A lime alternative is in `icons/logo-alt-lime.svg`.
+- **Scroll wheels everywhere:** 3D drum pickers like iOS for age, weight, times, medicine reminders and every dropdown. A ruler for height and workout minutes, a big-number wheel for stress, a scrolling date strip, and bottom-sheet pickers for food quantities, water amounts and steps. They work with touch, mouse wheel, mouse drag and the arrow keys, and phones that support it give a small vibration on each step.
+- **Animations:** an animated splash logo, staggered screen entrances, counting-up numbers, progress rings and bars that fill smoothly, list rows that pop in or slide away, tap ripples, a sliding tab indicator, a glass header that shrinks as you scroll, water waves and bubbles, "+250 ml" labels that float up, confetti for milestones, a medicine check that draws itself, typing dots for the coach, and slide transitions in the setup wizard.
+- **Accessibility:** if "Reduce motion" is on in your phone or computer settings, decorative animations are switched off automatically.
+- **Light theme:** use the half-sun button.
 
 ## Features → checklist
 
@@ -77,6 +80,9 @@ Reminders for water, medicines and bedtime fire while the app is open in a tab o
 index.html            layout
 css/styles.css        styling (light + dark)
 js/icons.js           icon set (Lucide)
+js/fx.js              animations, confetti, haptics, logo
+js/wheel.js           scroll-wheel pickers and bottom sheets
+css/motion.css        animation and picker styles
 js/data.js            food database, exercises (MET), yoga, breathing, quotes
 js/app.js             all logic
 manifest.webmanifest  install-as-app metadata

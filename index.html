@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Daily Tracker</title>
   <meta name="theme-color" content="#212121" />
+  <meta name="description" content="Calories, workouts, water, sugar streak, medicines, sleep and mood in one place." />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -14,12 +15,17 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="preload" href="fonts/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/motion.css" />
 </head>
 <body>
+<!-- ============ SPLASH ============ -->
+<div id="splash" class="splash"><div class="splash-in"><div class="splash-logo"></div><div class="splash-word">Daily<b>Tracker</b></div></div></div>
+
 <div class="app">
   <!-- ============ SIDEBAR (desktop) ============ -->
   <aside class="side">
-    <div class="brand"><span class="brand-mark">DT</span><span>Daily<b>Tracker</b></span></div>
+    <span class="nav-ind"></span>
+    <div class="brand"><span class="brand-logo" id="brandLogo"></span><span>Daily<b>Tracker</b></span></div>
     <button class="nav-btn active" data-tab="dashboard"><i data-ic="house"></i><span>Home</span></button>
     <button class="nav-btn" data-tab="food"><i data-ic="utensils"></i><span>Food</span></button>
     <button class="nav-btn" data-tab="workout"><i data-ic="dumbbell"></i><span>Workout</span></button>
@@ -33,23 +39,27 @@
 
   <main class="main">
     <!-- ============ HEADER ============ -->
-    <header class="topbar">
-      <div class="hello">
-        <h1 id="helloName">Hi there</h1>
-        <p id="helloSub">It's time to challenge your limits.</p>
-      </div>
-      <div class="top-actions">
-        <span class="timer-pill hidden" id="pillSleep" data-action="goto" data-tab="sleep"><i data-ic="moon"></i><span>0:00</span></span>
-        <span class="timer-pill hidden" id="pillWorkout" data-action="goto" data-tab="workout"><i data-ic="timer"></i><span>0:00</span></span>
-        <button class="icon-btn" data-action="toggle-theme" title="Light / dark"><i data-ic="sun-moon"></i></button>
-        <button class="icon-btn" data-action="goto" data-tab="profile" title="Profile"><i data-ic="user"></i></button>
-      </div>
-    </header>
+    <div class="head">
+      <header class="topbar">
+        <div class="hello-wrap">
+          <div class="hdr-logo" id="hdrLogo"></div>
+          <div class="hello">
+            <h1 id="helloName">Hi there</h1>
+            <p id="helloSub">It's time to challenge your limits.</p>
+            <p class="hdate" id="helloDate"></p>
+          </div>
+        </div>
+        <div class="top-actions">
+          <span class="timer-pill hidden" id="pillSleep" data-action="goto" data-tab="sleep"><i data-ic="moon"></i><span>0:00</span></span>
+          <span class="timer-pill hidden" id="pillWorkout" data-action="goto" data-tab="workout"><i data-ic="timer"></i><span>0:00</span></span>
+          <button class="icon-btn" data-action="toggle-theme" title="Light / dark"><i data-ic="sun-moon"></i></button>
+          <button class="icon-btn" data-action="goto" data-tab="profile" title="Profile"><i data-ic="user"></i></button>
+        </div>
+      </header>
+    </div>
     <div class="datebar">
-      <button class="icon-btn sm" data-action="prev-day" title="Previous day"><i data-ic="chevron-left"></i></button>
-      <div class="datelabel" id="dateLabel">Today</div>
-      <button class="icon-btn sm" data-action="next-day" title="Next day"><i data-ic="chevron-right"></i></button>
-      <button class="chip lime hidden" id="todayBtn" data-action="go-today">Back to today</button>
+      <div class="dhead"><b id="dateLabel">Today</b><button class="chip lime hidden" id="todayBtn" data-action="go-today">Back to today</button></div>
+      <div class="dstrip" id="dateStrip"></div>
     </div>
 
     <!-- ============ HOME ============ -->
@@ -62,6 +72,7 @@
       </div>
 
       <div class="band hero">
+        <i class="orb o1"></i><i class="orb o2"></i>
         <div class="hero-ring" id="calRing"></div>
         <div class="hero-side">
           <div class="hero-title">Today's calories</div>
@@ -139,12 +150,14 @@
         <div class="band">
           <h3 class="band-title">Log a workout</h3>
           <div class="chips" id="woChips"></div>
-          <label class="on-band-l">All activities<select id="woType" class="on-band"></select></label>
+          <label class="on-band-l">All activities<select id="woType" class="on-band" data-wheel data-title="Activity"></select></label>
           <div class="stepper">
             <button class="round" data-action="wo-min" data-d="-5" title="−5 min">−</button>
-            <div class="big-num"><input id="woMin" type="number" min="1" placeholder="30" inputmode="numeric" /><small>min</small></div>
+            <div class="big-num"><span id="woMinBig">30</span><small>min</small></div>
             <button class="round" data-action="wo-min" data-d="5" title="+5 min">+</button>
           </div>
+          <input type="hidden" id="woMin" value="30" />
+          <div class="ruler-box"><div id="woRuler"></div></div>
           <select id="woInt" class="hidden"><option value="light">Light</option><option value="moderate" selected>Moderate</option><option value="vigorous">Vigorous</option></select>
           <div class="seg" id="woIntSeg"></div>
           <input id="woNote" class="on-band" placeholder="Notes (optional), e.g. 5 km, chest day" />
@@ -159,7 +172,7 @@
           </div>
           <div class="card">
             <h3><i data-ic="footprints" class="h-ic"></i> Steps</h3>
-            <div class="row"><input id="stepsIn" type="number" min="0" placeholder="Steps today" inputmode="numeric" /><button class="btn" data-action="save-steps">Save</button></div>
+            <label>Steps today<input id="stepsIn" readonly data-action="pick" data-pick="number" data-min="0" data-max="40000" data-step="250" data-unit="steps" data-title="Steps today" data-def="6000" data-after="save-steps" placeholder="Tap to set" /></label>
             <p class="muted small" id="stepsInfo"></p>
           </div>
         </div>
@@ -176,12 +189,19 @@
         <div class="card">
           <div class="row between"><h3><i data-ic="glass-water" class="h-ic"></i> Water intake</h3><button class="btn ghost sm" data-action="water-undo"><i data-ic="undo-2"></i> Undo</button></div>
           <div class="water-wrap">
-            <div class="bottle"><div class="bottle-fill" id="bottleFill"></div><div class="bottle-text" id="bottleText"></div></div>
+            <div class="bottle" id="bottle">
+              <div class="bottle-fill" id="bottleFill">
+                <svg class="wave w1" viewBox="0 0 240 16" preserveAspectRatio="none"><path d="M0 8 Q15 0 30 8 T60 8 T90 8 T120 8 T150 8 T180 8 T210 8 T240 8 V16 H0Z"/></svg>
+                <svg class="wave w2" viewBox="0 0 240 16" preserveAspectRatio="none"><path d="M0 8 Q20 0 40 8 T80 8 T120 8 T160 8 T200 8 T240 8 V16 H0Z"/></svg>
+                <span class="bub"></span><span class="bub"></span><span class="bub"></span><span class="bub"></span>
+              </div>
+              <div class="bottle-text" id="bottleText"></div>
+            </div>
             <div class="water-actions">
               <button class="tile" data-action="water" data-ml="150"><b>+150</b><span>ml · cup</span></button>
               <button class="tile" data-action="water" data-ml="250"><b>+250</b><span>ml · glass</span></button>
               <button class="tile" data-action="water" data-ml="500"><b>+500</b><span>ml · bottle</span></button>
-              <div class="row nogap"><input id="waterCustom" type="number" min="1" placeholder="Custom ml" inputmode="numeric" /><button class="btn primary sm" data-action="water-custom">Add</button></div>
+              <button class="tile" data-action="water-custom"><b>Custom</b><span>scroll to pick</span></button>
             </div>
           </div>
           <p class="muted small" id="waterInfo"></p>
@@ -195,7 +215,7 @@
           <p class="band-sub small">Sweets, desserts and sugary drinks you log in Food reset it automatically. Fruit doesn't count.</p>
           <details class="on-band-d">
             <summary>Already on a streak? Set the start date</summary>
-            <div class="row"><input type="date" id="sugarSince" class="on-band" /><button class="btn dark sm" data-action="sugar-set-start">Set</button></div>
+            <div class="row"><input id="sugarSince" class="on-band" readonly data-action="pick" data-pick="date" data-title="Sugar-free since" data-after="sugar-set-start" /><button class="btn dark sm" data-action="sugar-set-start">Set</button></div>
           </details>
         </div>
       </div>
@@ -203,7 +223,7 @@
         <h3><i data-ic="bell" class="h-ic"></i> Water reminders</h3>
         <div class="row wrap">
           <label class="toggle"><input type="checkbox" id="remWater" /> Remind me to drink water</label>
-          <label class="inline">every <select id="remWaterEvery"><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">2 h</option></select></label>
+          <label class="inline">every <select id="remWaterEvery" data-wheel data-title="Remind every" data-inline><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="90">90 min</option><option value="120">2 h</option></select></label>
         </div>
         <p class="muted small">Only between your wake-up and bed times, and only until you hit your goal.</p>
       </div>
@@ -220,7 +240,8 @@
           <h3 class="band-title">Add a medicine or supplement</h3>
           <input id="medName" class="on-band" placeholder="Name, e.g. Vitamin D3" />
           <input id="medDose" class="on-band" placeholder="Dose, e.g. 1 tablet, 500 mg" />
-          <input id="medTimes" class="on-band" placeholder="Times, e.g. 08:00, 20:00 or 8am, 9pm" />
+          <input type="hidden" id="medTimes" value="" />
+          <div class="chips" id="medTimeChips"></div>
           <input id="medNote" class="on-band" placeholder="Instructions, e.g. after food" />
           <div class="row between">
             <label class="toggle on-band-t"><input type="checkbox" id="remMeds" /> Reminders on</label>
@@ -235,7 +256,7 @@
     <!-- ============ SLEEP ============ -->
     <section class="tab" id="tab-sleep">
       <div class="grid g-2">
-        <div class="band center-band">
+        <div class="band center-band" id="sleepBand">
           <div class="moon-ic"><i data-ic="moon"></i></div>
           <h3 class="band-title">Sleep timer</h3>
           <p class="band-sub">Tap when you go to bed, and again when you wake up.</p>
@@ -245,8 +266,8 @@
         <div class="card">
           <h3><i data-ic="square-pen" class="h-ic"></i> Enter times manually</h3>
           <div class="form-grid">
-            <label>Went to bed<input id="sleepBed" type="time" value="23:00" /></label>
-            <label>Woke up<input id="sleepWake" type="time" value="07:00" /></label>
+            <label>Went to bed<input id="sleepBed" readonly data-action="pick" data-pick="time" data-title="Went to bed" value="23:00" /></label>
+            <label>Woke up<input id="sleepWake" readonly data-action="pick" data-pick="time" data-title="Woke up" value="07:00" /></label>
             <label class="full">How well did you sleep?<div class="stars" id="sleepQuality"></div></label>
           </div>
           <button class="btn primary block" data-action="sleep-manual">Save for this date</button>
@@ -267,21 +288,21 @@
         <div class="card">
           <h3>How are you feeling?</h3>
           <div class="moods" id="moodPick"></div>
-          <label class="slider-label">Stress level <b id="stressVal">5</b>/10
-            <input type="range" id="stressIn" min="1" max="10" value="5" />
-          </label>
+          <div class="slider-label">Stress level <b id="stressVal">5</b>/10 <span class="muted small">· scroll to pick</span></div>
+          <div class="stress-wheel" id="stressWheel"></div>
+          <input type="hidden" id="stressIn" value="5" />
           <textarea id="moodNote" rows="2" placeholder="What's on your mind? (optional)"></textarea>
           <input id="gratitude" placeholder="One thing you're grateful for (optional)" />
           <button class="btn primary block" data-action="save-mood">Save check-in</button>
           <div id="mindAdvice" class="advice"></div>
         </div>
-        <div class="band center-band">
+        <div class="band center-band" id="breathBand">
           <h3 class="band-title">Breathe</h3>
           <div class="chips center" id="breathPick"></div>
           <div class="breath-stage"><div class="breath-circle" id="breathCircle"><span id="breathText">Pick an exercise</span></div></div>
           <p class="band-sub" id="breathNote"></p>
           <div class="row center">
-            <select id="breathMin" class="on-band auto"><option value="1">1 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select>
+            <select id="breathMin" class="on-band auto" data-wheel data-title="Breathing session" data-inline><option value="1">1 min</option><option value="3" selected>3 min</option><option value="5">5 min</option><option value="10">10 min</option></select>
             <button class="btn primary" id="breathBtn" data-action="breath-toggle">Start</button>
           </div>
         </div>
@@ -291,7 +312,7 @@
           <h3>Meditation</h3>
           <div class="stopwatch" id="medWatch">10:00</div>
           <div class="row center">
-            <select id="medMin" class="auto"><option value="3">3 min</option><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option><option value="20">20 min</option></select>
+            <select id="medMin" class="auto" data-wheel data-title="Meditation length" data-inline><option value="3">3 min</option><option value="5">5 min</option><option value="10" selected>10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option></select>
             <button class="btn primary" id="meditateBtn" data-action="meditate-toggle">Start</button>
           </div>
           <p class="muted small">Sit comfortably, close your eyes and follow your breath. A bell rings at the end.</p>
@@ -332,25 +353,25 @@
           <div class="row between"><h3>Your details</h3><button class="btn ghost sm" data-action="wizard-open"><i data-ic="sparkles"></i> Guided setup</button></div>
           <div class="form-grid">
             <label>Name<input id="pName" placeholder="Your name" /></label>
-            <label>Gender<select id="pGender"><option value="male">Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select></label>
-            <label>Age<input id="pAge" type="number" min="13" max="100" inputmode="numeric" /></label>
-            <label>Height (cm)<input id="pHeight" type="number" min="100" max="250" inputmode="numeric" /></label>
-            <label>Weight (kg)<input id="pWeight" type="number" min="25" max="300" step="0.1" inputmode="decimal" /></label>
-            <label>Target weight (kg)<input id="pTarget" type="number" min="25" max="300" step="0.1" inputmode="decimal" /></label>
+            <label>Gender<select id="pGender" data-wheel data-title="Gender"><option value="male">Male</option><option value="female">Female</option><option value="other">Other / prefer not to say</option></select></label>
+            <label>Age<input id="pAge" readonly data-action="pick" data-pick="number" data-min="13" data-max="100" data-step="1" data-unit="years" data-title="Age" data-def="22" /></label>
+            <label>Height (cm)<input id="pHeight" readonly data-action="pick" data-pick="number" data-min="100" data-max="230" data-step="1" data-unit="cm" data-title="Height" data-def="165" /></label>
+            <label>Weight (kg)<input id="pWeight" readonly data-action="pick" data-pick="number" data-min="25" data-max="250" data-step="0.1" data-unit="kg" data-title="Weight" data-def="60" /></label>
+            <label>Target weight (kg)<input id="pTarget" readonly data-action="pick" data-pick="number" data-min="25" data-max="250" data-step="0.1" data-unit="kg" data-title="Target weight" data-def="60" /></label>
             <label class="full">Daily activity (outside workouts)
-              <select id="pActivity">
+              <select id="pActivity" data-wheel data-title="Daily activity">
                 <option value="1.2">Mostly sitting (study / desk job)</option>
                 <option value="1.375">Lightly active (some walking)</option>
                 <option value="1.55">Moderately active (on my feet a lot)</option>
                 <option value="1.725">Very active (physical job)</option>
               </select>
             </label>
-            <label>Goal<select id="pGoal"><option value="deficit">Lose fat</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label>
-            <label>Pace<select id="pPace"><option value="mild">Gentle</option><option value="moderate" selected>Moderate</option><option value="fast">Faster</option></select></label>
-            <label>Wake-up time<input id="pWake" type="time" value="07:00" /></label>
-            <label>Bed time<input id="pBed" type="time" value="23:00" /></label>
-            <label>Sleep goal (h)<input id="pSleepGoal" type="number" min="5" max="11" step="0.5" value="8" inputmode="decimal" /></label>
-            <label>Diet<select id="pDiet"><option value="any">No restriction</option><option value="veg">Vegetarian</option><option value="egg">Eggetarian</option><option value="vegan">Vegan</option><option value="jain">Jain</option></select></label>
+            <label>Goal<select id="pGoal" data-wheel data-title="Goal"><option value="deficit">Lose fat</option><option value="maintain">Maintain</option><option value="gain">Build muscle</option></select></label>
+            <label>Pace<select id="pPace" data-wheel data-title="Pace"><option value="mild">Gentle</option><option value="moderate" selected>Moderate</option><option value="fast">Faster</option></select></label>
+            <label>Wake-up time<input id="pWake" readonly data-action="pick" data-pick="time" data-title="Wake-up time" value="07:00" /></label>
+            <label>Bed time<input id="pBed" readonly data-action="pick" data-pick="time" data-title="Bed time" value="23:00" /></label>
+            <label>Sleep goal (h)<input id="pSleepGoal" readonly data-action="pick" data-pick="number" data-min="5" data-max="11" data-step="0.5" data-unit="hours" data-title="Sleep goal" value="8" /></label>
+            <label>Diet<select id="pDiet" data-wheel data-title="Diet"><option value="any">No restriction</option><option value="veg">Vegetarian</option><option value="egg">Eggetarian</option><option value="vegan">Vegan</option><option value="jain">Jain</option></select></label>
           </div>
           <button class="btn primary block" data-action="save-profile">Save profile</button>
         </div>
@@ -361,7 +382,7 @@
           </div>
           <div class="card">
             <h3><i data-ic="scale" class="h-ic"></i> Weight log</h3>
-            <div class="row"><input id="wtIn" type="number" step="0.1" placeholder="Today's weight (kg)" inputmode="decimal" /><button class="btn primary" data-action="log-weight">Log</button></div>
+            <div class="row"><input id="wtIn" readonly data-action="pick" data-pick="number" data-min="25" data-max="250" data-step="0.1" data-unit="kg" data-title="Today's weight" placeholder="Tap to pick today's weight" /><button class="btn primary" data-action="log-weight">Log</button></div>
             <div id="chartWeight" class="chart"></div>
           </div>
         </div>
@@ -412,6 +433,7 @@
 
   <!-- ============ BOTTOM NAV (mobile) ============ -->
   <nav class="bottomnav">
+    <span class="nav-ind"></span>
     <button class="nav-btn active" data-tab="dashboard" title="Home"><i data-ic="house"></i><span>Home</span></button>
     <button class="nav-btn" data-tab="food" title="Food"><i data-ic="utensils"></i><span>Food</span></button>
     <button class="nav-btn" data-tab="workout" title="Workout"><i data-ic="dumbbell"></i><span>Workout</span></button>
@@ -428,6 +450,8 @@
 
 <script src="js/icons.js"></script>
 <script src="js/data.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/wheel.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
