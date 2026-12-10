@@ -64,7 +64,7 @@ function load() {
   return DEFAULT();
 }
 let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save — browser storage may be full.'); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save — browser storage may be full.'); } if (Native.on) Native.plan(); }
 let view = today();
 function day(d = view) { if (!S.days[d]) S.days[d] = newDay(); const x = S.days[d]; for (const [k, v] of Object.entries(newDay())) if (x[k] === undefined) x[k] = v; return x; }
 function peek(d = view) { return S.days[d] ? day(d) : newDay(); }
@@ -390,7 +390,7 @@ function showAlarm(a) {
   renderAlarm();
   const el = $('#alarm');
   if (el.classList.contains('hidden')) { el.classList.remove('hidden', 'out'); document.body.classList.add('alarm-open'); }
-  startRing();
+  if (a.silent) $('#alarm').classList.add('ringing'); else startRing();
 }
 function renderAlarm() {
   const a = alarms[alarms.length - 1]; if (!a) return;
@@ -405,7 +405,7 @@ function renderAlarm() {
     ${main.includes('alarm-stop') ? '' : `<button class="btn" data-action="alarm-stop">${icon('bell-off')} Dismiss</button>`}</div>`;
 }
 function closeAlarm(nextRing) {
-  alarms.pop();
+  const gone = alarms.pop(); if (gone && gone.nid) Native.dismiss(gone.nid);
   if (alarms.length) { renderAlarm(); if (nextRing && !Ring.isRinging()) startRing(); return; }
   Ring.stop();
   const el = $('#alarm'); el.classList.add('out'); document.body.classList.remove('alarm-open');
@@ -601,6 +601,7 @@ function renderTop() {
   $('#dateLabel').innerHTML = icon('calendar') + esc(lbl) + icon('chevron-right', 'dl-chev');
   $('#helloDate').textContent = lbl;
   updateTodayBtn();
+  if (document.documentElement.dataset.theme !== S.settings.theme) Native.setTheme(S.settings.theme);
   document.documentElement.dataset.theme = S.settings.theme;
   const meta = $('meta[name="theme-color"]'); if (meta) meta.content = S.settings.theme === 'light' ? '#f5f4f0' : '#0c0c0d';
   const nm = S.profile?.name ? S.profile.name.split(' ')[0] : '';
@@ -1185,7 +1186,13 @@ function renderProfile() {
   aiFieldHints();
   $('#remSound').checked = S.settings.sound;
   renderRing();
-  $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
+  if (Native.on) Native.status().then(st => {
+    if (!st) return;
+    const ok = st.display === 'granted', exact = st.exact !== 'denied';
+    $('#notifStatus').innerHTML = (ok ? 'Notifications are on. Reminders ring even when the app is closed.' : 'Notifications are off. Tap "Allow notifications" so reminders can ring.')
+      + (exact ? '' : ' Exact timing is off, so reminders may be a few minutes late. <button class="link" data-action="exact-alarms">Turn on exact timing</button>');
+  });
+  else $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
   if (!S.profile) { $('#profileNumbers').innerHTML = `<p class="band-sub">Fill in your details to see BMI, BMR, maintenance calories and targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Guided setup</button>`; $('#chartWeight').innerHTML = ''; return; }
   $('#wtIn').dataset.def = p.weight || 60;
   const T = targets(view); const hM = p.height / 100; const bmi = p.weight / (hM * hM);
@@ -1270,14 +1277,14 @@ const ACTIONS = {
   'goto': el => goTab(el.dataset.tab),
   'prev-day': () => changeDay(addDays(view, -1)),
   'next-day': () => changeDay(addDays(view, 1)),
-  'ring-tone': el => { S.settings.ring.tone = el.dataset.t; save(); renderRing(); previewRing(el.dataset.t); },
-  'ring-own': () => { if (!S.settings.ring.file) { $('#ringFile').click(); return; } S.settings.ring.tone = 'custom'; save(); renderRing(); previewRing('custom'); },
+  'ring-tone': el => { S.settings.ring.tone = el.dataset.t; save(); renderRing(); previewRing(el.dataset.t); Native.applyRing(); },
+  'ring-own': () => { if (!S.settings.ring.file) { $('#ringFile').click(); return; } S.settings.ring.tone = 'custom'; save(); renderRing(); previewRing('custom'); Native.applyRing(); },
   'ring-own-pick': () => $('#ringFile').click(),
-  'ring-own-remove': async () => { await Ring.removeCustom(); Object.assign(S.settings.ring, { file: '', fileDur: 0 }); if (S.settings.ring.tone === 'custom') S.settings.ring.tone = 'chime'; save(); Ring.stop(); renderRing(); toast('Your own sound was removed.'); },
-  'ring-test': () => { Ring.stop(); setTimeout(() => notify('🔔 Test reminder', 'This is how your reminders will look and sound.', null, { test: true }), 150); },
+  'ring-own-remove': async () => { await Ring.removeCustom(); if (Native.on) await Native.removeOwnSound().catch(() => {}); Object.assign(S.settings.ring, { file: '', fileDur: 0 }); if (S.settings.ring.tone === 'custom') S.settings.ring.tone = 'chime'; save(); Ring.stop(); renderRing(); toast('Your own sound was removed.'); },
+  'ring-test': () => { if (Native.on) { Native.test().catch(e => toast(esc(e.message || String(e)))); return; } Ring.stop(); setTimeout(() => notify('🔔 Test reminder', 'This is how your reminders will look and sound.', null, { test: true }), 150); },
   'alarm-stop': () => closeAlarm(false),
-  'alarm-snooze': () => { const a = alarms[alarms.length - 1]; if (a) { S.settings.snoozed.push({ at: Date.now() + 10 * 60000, title: a.title, body: a.body, tab: a.tab, key: a.key }); save(); toast('Snoozed for 10 minutes.'); } closeAlarm(false); },
-  'alarm-taken': () => { const a = alarms[alarms.length - 1]; if (a && a.key) { day(today()).meds[a.key] = Date.now(); save(); renderAll(); FX.buzz(12); toast('Marked as taken. 💪'); } closeAlarm(false); },
+  'alarm-snooze': () => { const a = alarms[alarms.length - 1]; if (a) { S.settings.snoozed.push({ at: Date.now() + 10 * 60000, title: a.title, body: a.body, tab: a.tab, key: a.key, keys: a.keys, day: a.day }); save(); toast('Snoozed for 10 minutes.'); } closeAlarm(false); },
+  'alarm-taken': () => { const a = alarms[alarms.length - 1]; const keys = a ? (a.keys && a.keys.length ? a.keys : a.key ? [a.key] : []) : []; if (keys.length) { const d = day(a.day || today()); for (const k of keys) d.meds[k] = Date.now(); save(); renderAll(); FX.buzz(12); toast('Marked as taken. 💪'); } closeAlarm(false); },
   'alarm-water': () => { addWater(250, today()); closeAlarm(false); },
   'go-today': () => { const t = today(); if (view !== t) changeDay(t); else centerStrip(t, true); setTimeout(updateTodayBtn, 600); },
   'open-cal': () => openCalendar(),
@@ -1477,14 +1484,17 @@ const ACTIONS = {
     catch (e) { $('#aiStatus').textContent = `❌ ${e.message}`; }
   },
   'enable-notif': async () => {
+    if (Native.on) { await Native.requestPermission().catch(() => {}); renderProfile(); Native.applyRing(); return; }
     if (!('Notification' in window)) { toast('Notifications are not supported here; in-app pop-ups will be used.'); return; }
     const r = await Notification.requestPermission(); renderProfile();
     if (r === 'granted') notify('Notifications on', 'You\'ll get water, medicine and bedtime reminders.');
   },
   'export': () => {
+    if (Native.on) { Native.exportBackup(JSON.stringify(S, null, 2), `daily-tracker-backup-${today()}.json`).catch(e => toast(esc(e.message || 'Could not export.'))); return; }
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daily-tracker-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
+  'exact-alarms': async () => { await Native.openExactSettings().catch(() => {}); renderProfile(); Native.plan(); },
   'reset': () => confirmBox('Delete <b>all</b> your data from this browser? This can\'t be undone. Export a backup first if you might need it.', 'Delete everything', () => { localStorage.removeItem(KEY); S = DEFAULT(); buildFoodIndex(); view = today(); renderAll(); goTab('profile'); }),
 };
 let askedNotif = false;
@@ -1504,6 +1514,7 @@ function updateTimers() {
 }
 let lastToday = today();
 function checkReminders() {
+  if (Native.on) return;                      // the Android app schedules reminders with the phone instead
   const d = today(); const t = day(d); const nm = nowMin(); const p = S.profile; const now = Date.now();
   // snoozed reminders that are due again
   const due = (S.settings.snoozed || []).filter(x => x.at <= now);
@@ -1759,15 +1770,15 @@ function init() {
   $('#remWaterEvery').addEventListener('change', e => { S.settings.remWaterEvery = Number(e.target.value); save(); });
   $('#remMeds').addEventListener('change', e => { S.settings.remMeds = e.target.checked; save(); });
   $('#remBed').addEventListener('change', e => { S.settings.remBed = e.target.checked; save(); if (e.target.checked) askNotifOnce(); });
-  $('#remSound').addEventListener('change', e => { S.settings.sound = e.target.checked; save(); renderRing(); });
+  $('#remSound').addEventListener('change', e => { S.settings.sound = e.target.checked; save(); renderRing(); Native.applyRing(); });
   $('#ringVol').addEventListener('input', e => { S.settings.ring.volume = Number(e.target.value); $('#ringVolVal').textContent = e.target.value + '%'; });
   $('#ringVol').addEventListener('change', () => { save(); previewRing(S.settings.ring.tone === 'custom' && !S.settings.ring.file ? 'chime' : S.settings.ring.tone); });
-  $('#ringKeep').addEventListener('change', e => { S.settings.ring.keep = e.target.checked; save(); });
-  $('#ringVib').addEventListener('change', e => { S.settings.ring.vibrate = e.target.checked; save(); if (e.target.checked) FX.buzz(200); });
+  $('#ringKeep').addEventListener('change', e => { S.settings.ring.keep = e.target.checked; save(); Native.applyRing(); });
+  $('#ringVib').addEventListener('change', e => { S.settings.ring.vibrate = e.target.checked; save(); Native.applyRing(); if (e.target.checked) FX.buzz(200); });
   $('#ringFile').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     toast('Loading your sound…', null, 2500);
-    try { const info = await Ring.setCustom(f); Object.assign(S.settings.ring, { tone: 'custom', file: info.name, fileDur: info.dur }); save(); renderRing(); toast(`Ringtone set: ${esc(info.name)}`); previewRing('custom'); }
+    try { const info = await Ring.setCustom(f); Object.assign(S.settings.ring, { tone: 'custom', file: info.name, fileDur: info.dur }); save(); if (Native.on) await Native.setOwnSound(f); renderRing(); toast(`Ringtone set: ${esc(info.name)}`); previewRing('custom'); }
     catch (err) { toast(esc(err.message || 'Could not use that file.')); }
   });
   ['sleepBed', 'sleepWake'].forEach(id => $('#' + id).addEventListener('input', e => { e.target.dataset.touched = '1'; }));
@@ -1783,11 +1794,12 @@ function init() {
   renderAll(); FX.st.entering = false; moveNav();
   if (!S.profile) wizardOpen();
   FX.splash();
+  Native.init();
   setTimeout(() => { if ($('#wizard').classList.contains('hidden')) goTab(currentTab); }, FX.reduced() ? 0 : 1250);
   let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderAll(); moveNav(); Wheel.refreshAll(); }, 200); });
   setInterval(tick, 1000);
   setInterval(checkReminders, 30000); setTimeout(checkReminders, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderAll(); checkReminders(); } });
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => { });
+  if (!Native.on && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => { });
 }
 document.addEventListener('DOMContentLoaded', init);

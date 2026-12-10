@@ -30,6 +30,16 @@ A violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Commu
 - **Accessibility:** if "Reduce motion" is on in your phone or computer settings, decorative animations are switched off automatically.
 - **Light theme:** use the half-sun button.
 
+## Android app
+
+The same app is also built as an Android app (in `native/`, using [Capacitor](https://capacitorjs.com)), so reminders can ring like an alarm even when the app is closed or the phone is locked.
+
+**Install:** on your phone, open the [latest release](https://github.com/duddet01/Daily_Tracker/releases/latest), download `DailyTracker.apk` and open it. Android will ask you to allow your browser to install apps; allow it once. A newer build installs over the old one and keeps your data. The app keeps its own data, separate from the website: use **Profile → Export backup** in one and **Import backup** in the other to move it across.
+
+**Reminders:** medicines (grouped when several are due together, with a nudge 30 minutes later if not marked as taken), water every N minutes while you're awake until the day's goal, and a wind-down reminder before bed. They're planned a week ahead and refreshed whenever you change something. Notifications have **Taken**, **Log 250 ml** and **Snooze 10 min** buttons. The ringtone is one of the six built-in tones (rendered into the app by `native/tools/make_tones.py`) or your own sound (the first 30 seconds, saved to the phone's Notifications folder). They play at the phone's alarm volume. If reminders arrive late, set the app's battery use to *Unrestricted*.
+
+**Build:** every push to `main` runs `.github/workflows/android.yml`, which copies the web app into the Android project, builds a signed APK and publishes it as a release. To build it yourself: install Node 22+, JDK 21 and the Android SDK, then run `npm ci && npm run apk` in `native/`. The signing key in `native/android/app/` exists only so updates install over each other; it is not a store key.
+
 ## Features → checklist
 
 | # | Your requirement | Where |

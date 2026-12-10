@@ -1,0 +1,80 @@
+# Builds the Android app (native/) on every push and publishes the APK as a GitHub release.
+# Download on the phone: https://github.com/duddet01/Daily_Tracker/releases/latest
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'screenshots/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-build
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install
+        run: npm ci
+
+      - name: Copy the web app into the Android project
+        run: node scripts/copy-web.mjs && npx cap sync android
+
+      - name: Build the APK
+        run: |
+          cd android
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace 2>&1 | tee ../build.log
+
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          {
+            echo '### Android build failed'
+            echo '```'
+            grep -E -B2 -A12 "What went wrong|error:|e: |FAILURE" build.log | head -150 || tail -80 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk DailyTracker.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DailyTracker-apk
+          path: native/DailyTracker.apk
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          name: Daily Tracker for Android (build ${{ github.run_number }})
+          make_latest: true
+          files: native/DailyTracker.apk
+          body: |
+            Install on your Android phone: download **DailyTracker.apk** below, open it, and allow your browser to install apps if asked.
+            Installing a newer build over an older one keeps your data.
+            Built from ${{ github.sha }}.

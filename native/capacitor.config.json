@@ -1,0 +1,18 @@
+{
+  "appId": "io.github.duddet01.dailytracker",
+  "appName": "Daily Tracker",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#0c0c0d"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_dt",
+      "iconColor": "#E2F163"
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DARK"
+    }
+  }
+}

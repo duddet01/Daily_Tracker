@@ -124,3 +124,20 @@ label, .muted.small, .small { letter-spacing: .005em; }
 [data-theme="light"] { --ink-alpha: .8; }
 .dhead #dateLabel { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 #todayBtn { white-space: nowrap; }
+
+/* ---------- Android app ---------- */
+.native-only { display: none; }
+html.native .native-only { display: block; }
+html.native .web-only, html.native .ring-vol { display: none; }
+#notifStatus .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--purple-2); text-decoration: underline; cursor: pointer; }
+/* edge-to-edge on Android 15+: keep content clear of the status bar and the gesture bar.
+   Capacitor provides --safe-area-inset-*; browsers fall back to env() */
+:root { --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+.head { padding-top: var(--sat); }
+.wiz-inner { padding-top: calc(20px + var(--sat)); padding-bottom: calc(24px + var(--sab)); }
+.alarm { padding-top: calc(22px + var(--sat)); padding-bottom: calc(22px + var(--sab)); }
+@media (max-width: 900px) {
+  .bottomnav { bottom: calc(10px + var(--sab)); }
+  .sheet-panel { padding-bottom: calc(18px + var(--sab)); }
+  .main { padding-bottom: calc(96px + var(--sab)); }
+}
