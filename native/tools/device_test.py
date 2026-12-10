@@ -107,11 +107,9 @@ def our_notifications():
 
 
 def alarm_audio_playing():
-    """True when something is playing on the alarm stream right now."""
-    d = shell('dumpsys audio')
-    sec = d.split('playback activity as reported through PlayerBase')[-1].split('\n\n')[0] if 'PlayerBase' in d else d
-    for line in sec.splitlines():
-        if 'USAGE_ALARM' in line and 'state:started' in line:
+    """True when the app's player is playing on the alarm stream right now."""
+    for line in shell('dumpsys audio').splitlines():
+        if 'AudioPlaybackConfiguration' in line and 'state:started' in line and 'usage=USAGE_ALARM' in line:
             return True
     return False
 
