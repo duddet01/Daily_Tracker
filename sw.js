@@ -1,6 +1,6 @@
 // Offline cache for Daily Tracker (works when served over http/https)
-const CACHE = 'daily-tracker-v6';
-const FILES = ['./', './index.html', './css/styles.css', './css/motion.css', './js/icons.js', './js/data.js', './js/fx.js', './js/wheel.js', './js/app.js', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-48.png', './fonts/poppins-latin-400-normal.woff2', './fonts/poppins-latin-500-normal.woff2', './fonts/poppins-latin-600-normal.woff2', './fonts/poppins-latin-700-normal.woff2', './fonts/poppins-latin-800-normal.woff2'];
+const CACHE = 'daily-tracker-v7';
+const FILES = ['./', './index.html', './css/styles.css', './css/motion.css', './js/icons.js', './js/data.js', './js/fx.js', './js/wheel.js', './js/sound.js', './js/app.js', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png', './icons/favicon-48.png', './fonts/poppins-latin-400-normal.woff2', './fonts/poppins-latin-500-normal.woff2', './fonts/poppins-latin-600-normal.woff2', './fonts/poppins-latin-700-normal.woff2', './fonts/poppins-latin-800-normal.woff2'];
 // 'reload' skips the browser's own cache, so a new version never starts out with old files
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

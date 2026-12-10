@@ -511,3 +511,69 @@ body.sheet-open { overflow: hidden; }
 .sheet-type { margin-bottom: 8px; }
 .sheet-type + .sheet-hint { margin-top: -2px; margin-bottom: 6px; }
 .wiz-typed > .sheet-type { margin-bottom: 14px; }
+
+/* ---------- ringtone settings ---------- */
+.ring-box { margin: 12px 0 6px; padding: 14px; border-radius: 20px; background: var(--card-2); display: flex; flex-direction: column; gap: 12px; }
+.ring-box > .toggle { font-weight: 600; }
+#ringOpts { display: flex; flex-direction: column; gap: 12px; transition: opacity .25s; }
+#ringOpts.off { opacity: .4; pointer-events: none; }
+.ring-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: -4px; }
+.ring-tones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tone { display: flex; align-items: center; gap: 9px; min-height: 46px; padding: 8px 12px 8px 8px; border: 0; border-radius: 15px; background: var(--card); color: var(--ink);
+  font: inherit; font-size: .84rem; font-weight: 600; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); transition: background .2s, box-shadow .2s, transform .15s; }
+.tone:active { transform: scale(.97); }
+.tone .tp { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--purple-soft); color: var(--purple-2); transition: background .2s, color .2s; }
+.tone .tp .ic { width: 14px; height: 14px; }
+.tone.on { box-shadow: inset 0 0 0 2px var(--lime); background: rgba(226,241,99,.07); }
+.tone.on .tp { background: var(--lime); color: var(--on-lime); }
+.tone.playing .tp { animation: tonePulse 1s ease-in-out infinite; }
+@keyframes tonePulse { 50% { box-shadow: 0 0 0 7px rgba(226,241,99,.18); } }
+.tone.own { grid-column: 1 / -1; }
+.tone .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tone .tn small { color: var(--muted); font-weight: 500; }
+.own-acts { grid-column: 1 / -1; display: flex; gap: 16px; padding: 0 4px; }
+.own-acts .link { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 2px 0; font: inherit; font-size: .78rem; font-weight: 600; color: var(--purple-2); cursor: pointer; }
+.own-acts .link.danger { color: var(--bad); }
+.own-acts .link .ic { width: 14px; height: 14px; }
+.ring-vol { display: flex; align-items: center; gap: 10px; }
+.ring-vol .ic { width: 18px; height: 18px; color: var(--muted); flex-shrink: 0; }
+.ring-vol input { flex: 1; }
+.ring-vol span { min-width: 42px; text-align: right; font-weight: 700; font-size: .85rem; font-variant-numeric: tabular-nums; }
+#ringOpts > .btn { align-self: flex-start; }
+[data-theme="light"] .tone { box-shadow: inset 0 0 0 1px rgba(30,20,70,.06); background: #fff; }
+[data-theme="light"] .tone.on { box-shadow: inset 0 0 0 2px var(--purple); background: #fff; }
+[data-theme="light"] .tone.on .tp { background: var(--purple); color: #fff; }
+
+/* ---------- ringing reminder pop-up ---------- */
+.alarm { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 22px; background: rgba(10,8,20,.62);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2); backdrop-filter: blur(10px) saturate(1.2); animation: fadeIn .25s ease; }
+.alarm.hidden { display: none; }
+.alarm.out { opacity: 0; transition: opacity .25s ease; }
+.alarm-card { width: 100%; max-width: 380px; text-align: center; background: var(--card); border-radius: 30px; padding: 30px 22px 20px; box-shadow: 0 30px 80px rgba(0,0,0,.5);
+  animation: alarmIn .45s cubic-bezier(.2,1.3,.4,1); }
+@keyframes alarmIn { from { opacity: 0; transform: translateY(30px) scale(.92); } }
+.alarm-ic { position: relative; width: 92px; height: 92px; margin: 0 auto 16px; display: grid; place-items: center; }
+.alarm-ic .ai { position: relative; z-index: 1; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--lime); color: var(--on-lime); box-shadow: 0 12px 30px rgba(226,241,99,.35); }
+.alarm-ic .ai .ic { width: 34px; height: 34px; }
+.alarm[data-kind="meds"] .alarm-ic .ai, .alarm[data-kind="mind"] .alarm-ic .ai { background: var(--purple); color: #fff; box-shadow: 0 12px 30px rgba(137,108,254,.45); }
+.alarm[data-kind="water"] .alarm-ic .ai { background: #5ac8fa; color: #08324a; box-shadow: 0 12px 30px rgba(90,200,250,.4); }
+.alarm-ic .ar { position: absolute; inset: 8px; border-radius: 50%; border: 2px solid currentColor; color: var(--lime); opacity: 0; }
+.alarm[data-kind="meds"] .ar, .alarm[data-kind="mind"] .ar { color: var(--purple-2); }
+.alarm[data-kind="water"] .ar { color: #5ac8fa; }
+.alarm.ringing .alarm-ic .ar { animation: alarmRing 1.8s ease-out infinite; }
+.alarm.ringing .alarm-ic .ar.r2 { animation-delay: .9s; }
+.alarm.ringing .alarm-ic .ai .ic { animation: alarmShake 1.2s ease-in-out infinite; transform-origin: 50% 15%; }
+@keyframes alarmRing { from { opacity: .7; transform: scale(.85); } to { opacity: 0; transform: scale(1.6); } }
+@keyframes alarmShake { 0%, 50%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-16deg); } 20%, 40% { transform: rotate(16deg); } }
+.alarm-card h3 { font-size: 1.3rem; font-weight: 800; color: var(--ink); margin: 0 0 6px; }
+.alarm-card p { color: var(--muted); font-size: .92rem; margin: 0 0 6px; line-height: 1.45; }
+.alarm-more { font-size: .76rem; font-weight: 600; color: var(--purple-2); min-height: 0; margin-bottom: 4px; }
+.alarm-more:empty { display: none; }
+.alarm-acts { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+.alarm-acts > .btn { width: 100%; min-height: 52px; font-size: 1rem; justify-content: center; }
+.alarm-row { display: flex; gap: 10px; }
+.alarm-row:empty { display: none; }
+.alarm-row .btn { flex: 1; justify-content: center; min-height: 46px; }
+.alarm-acts .ic { width: 18px; height: 18px; }
+body.alarm-open { overflow: hidden; }
+.alarm-card h3 { display: block; text-align: center; }

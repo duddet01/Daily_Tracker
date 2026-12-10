@@ -46,6 +46,7 @@ const DEFAULT = () => ({
   settings: {
     theme: 'dark',
     remWater: false, remWaterEvery: 60, remMeds: true, remBed: false, sound: true, aiFood: false, lastWaterRem: 0,
+    ring: { tone: 'chime', volume: 80, keep: true, vibrate: true, file: '', fileDur: 0 }, snoozed: [],
     ai: { provider: 'none', key: '', model: '', base: '' },
   },
 });
@@ -361,15 +362,54 @@ const beep = () => { tone(660, 0, 0.25); tone(880, 0.3, 0.3); };
 const bell = () => { tone(528, 0, 3, 0.3); tone(1056, 0, 2, 0.08); tone(792, 0.02, 2.5, 0.06); };
 const chime = () => tone(784, 0, 0.6, 0.2);
 let swReg = null;
-function notify(title, body, tab) {
-  toast(`<b>${esc(title)}</b><br>${esc(body)}`, tab ? { label: 'Open', fn: () => goTab(tab) } : null, 12000);
-  if (S.settings.sound) beep();
-  if ('Notification' in window && Notification.permission === 'granted') {
+function notify(title, body, tab, extra = {}) {
+  const visible = document.visibilityState === 'visible';
+  if (S.settings.sound || extra.test) showAlarm({ title, body, tab, ...extra });
+  else toast(`<b>${esc(title)}</b><br>${esc(body)}`, tab ? { label: 'Open', fn: () => goTab(tab) } : null, 12000);
+  // a system notification when the app isn't on screen (or when there's no ringing pop-up)
+  if ((!visible || !S.settings.sound) && !extra.test && 'Notification' in window && Notification.permission === 'granted') {
     try {
       if (swReg) swReg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: title });
       else { const n = new Notification(title, { body, icon: 'icons/icon-192.png', tag: title }); n.onclick = () => { window.focus(); if (tab) goTab(tab); }; }
     } catch (e) { /* ignore */ }
   }
+}
+
+/* ---------- ringing reminder pop-up ---------- */
+let alarms = [];                                    // reminders waiting for an answer, newest last
+const ALARM_IC = { meds: 'pill', water: 'droplet', mind: 'moon' };
+function startRing() {
+  const r = S.settings.ring;
+  const tone = r.tone === 'custom' && !r.file ? 'chime' : r.tone;
+  $('#alarm').classList.add('ringing');
+  Ring.play({ tone, volume: r.volume / 100, keep: r.keep, vibrate: r.vibrate, onStop: () => $('#alarm').classList.remove('ringing') });
+}
+function showAlarm(a) {
+  a.title = a.title.replace(/^\p{Extended_Pictographic}️?\s*/u, '');
+  alarms = alarms.filter(x => x.title !== a.title); alarms.push(a);
+  renderAlarm();
+  const el = $('#alarm');
+  if (el.classList.contains('hidden')) { el.classList.remove('hidden', 'out'); document.body.classList.add('alarm-open'); }
+  startRing();
+}
+function renderAlarm() {
+  const a = alarms[alarms.length - 1]; if (!a) return;
+  $('#alarmIc').innerHTML = icon(a.test ? 'bell-ring' : ALARM_IC[a.tab] || 'bell-ring');
+  $('#alarm').dataset.kind = a.test ? 'test' : a.tab || 'other';
+  $('#alarmTitle').textContent = a.title; $('#alarmBody').textContent = a.body || '';
+  $('#alarmMore').textContent = alarms.length > 1 ? `+ ${alarms.length - 1} more reminder${alarms.length > 2 ? 's' : ''}` : '';
+  const main = a.tab === 'meds' && a.key ? `<button class="btn primary" data-action="alarm-taken">${icon('check')} Mark as taken</button>`
+    : a.tab === 'water' ? `<button class="btn primary" data-action="alarm-water">${icon('glass-water')} Log 250 ml</button>`
+    : `<button class="btn primary" data-action="alarm-stop">${icon('check')} Got it</button>`;
+  $('#alarmActs').innerHTML = `${main}<div class="alarm-row">${a.test ? '' : `<button class="btn" data-action="alarm-snooze">${icon('alarm-clock')} Snooze 10 min</button>`}
+    ${main.includes('alarm-stop') ? '' : `<button class="btn" data-action="alarm-stop">${icon('bell-off')} Dismiss</button>`}</div>`;
+}
+function closeAlarm(nextRing) {
+  alarms.pop();
+  if (alarms.length) { renderAlarm(); if (nextRing && !Ring.isRinging()) startRing(); return; }
+  Ring.stop();
+  const el = $('#alarm'); el.classList.add('out'); document.body.classList.remove('alarm-open');
+  setTimeout(() => { if (!alarms.length) el.classList.add('hidden'); el.classList.remove('out', 'ringing'); }, 260);
 }
 function md(s) { // tiny markdown for coach replies
   return esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*] /gm, '• ').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
@@ -1144,6 +1184,7 @@ function renderProfile() {
   $('#aiProvider').value = a.provider; $('#aiKey').value = a.key; $('#aiModel').value = a.model; $('#aiBase').value = a.base;
   aiFieldHints();
   $('#remSound').checked = S.settings.sound;
+  renderRing();
   $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
   if (!S.profile) { $('#profileNumbers').innerHTML = `<p class="band-sub">Fill in your details to see BMI, BMR, maintenance calories and targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Guided setup</button>`; $('#chartWeight').innerHTML = ''; return; }
   $('#wtIn').dataset.def = p.weight || 60;
@@ -1184,6 +1225,23 @@ function renderAll() {
 }
 
 /* ---------------- actions ---------------- */
+function renderRing() {
+  const r = S.settings.ring, own = r.tone === 'custom' && r.file;
+  $('#ringOpts').classList.toggle('off', !S.settings.sound);
+  const dur = r.fileDur ? ` · ${Math.floor(r.fileDur / 60)}:${String(r.fileDur % 60).padStart(2, '0')}` : '';
+  $('#ringTones').innerHTML = Ring.TONES.map(t => `<button class="tone ${r.tone === t.id ? 'on' : ''}" data-action="ring-tone" data-t="${t.id}" aria-pressed="${r.tone === t.id}"><span class="tp">${icon('play')}</span>${esc(t.name)}</button>`).join('')
+    + `<button class="tone own ${own ? 'on' : ''}" data-action="ring-own" aria-pressed="${!!own}"><span class="tp">${icon('music')}</span><span class="tn">${r.file ? esc(r.file) + `<small>${dur}</small>` : 'Your own sound…'}</span></button>`
+    + (r.file ? `<div class="own-acts"><button class="link" data-action="ring-own-pick">${icon('file-audio')} Choose another file</button><button class="link danger" data-action="ring-own-remove">${icon('trash-2')} Remove</button></div>` : '');
+  $('#ringVol').value = r.volume; $('#ringVolVal').textContent = r.volume + '%';
+  $('#ringKeep').checked = r.keep; $('#ringVib').checked = r.vibrate;
+}
+function previewRing(tone) {
+  const r = S.settings.ring;
+  if (Ring.isRinging() && $('#ringTones').dataset.playing === tone) { Ring.stop(); return; }
+  $('#ringTones').dataset.playing = tone;
+  Ring.play({ tone, volume: r.volume / 100, preview: true, onStop: () => { delete $('#ringTones').dataset.playing; $$('#ringTones .tone').forEach(b => b.classList.remove('playing')); } });
+  $$('#ringTones .tone').forEach(b => b.classList.toggle('playing', (b.dataset.t || 'custom') === tone));
+}
 function addWater(ml, d = view) {
   if (!(ml > 0)) return;
   const T0 = targets(d), before = waterOf(peek(d));
@@ -1212,6 +1270,15 @@ const ACTIONS = {
   'goto': el => goTab(el.dataset.tab),
   'prev-day': () => changeDay(addDays(view, -1)),
   'next-day': () => changeDay(addDays(view, 1)),
+  'ring-tone': el => { S.settings.ring.tone = el.dataset.t; save(); renderRing(); previewRing(el.dataset.t); },
+  'ring-own': () => { if (!S.settings.ring.file) { $('#ringFile').click(); return; } S.settings.ring.tone = 'custom'; save(); renderRing(); previewRing('custom'); },
+  'ring-own-pick': () => $('#ringFile').click(),
+  'ring-own-remove': async () => { await Ring.removeCustom(); Object.assign(S.settings.ring, { file: '', fileDur: 0 }); if (S.settings.ring.tone === 'custom') S.settings.ring.tone = 'chime'; save(); Ring.stop(); renderRing(); toast('Your own sound was removed.'); },
+  'ring-test': () => { Ring.stop(); setTimeout(() => notify('🔔 Test reminder', 'This is how your reminders will look and sound.', null, { test: true }), 150); },
+  'alarm-stop': () => closeAlarm(false),
+  'alarm-snooze': () => { const a = alarms[alarms.length - 1]; if (a) { S.settings.snoozed.push({ at: Date.now() + 10 * 60000, title: a.title, body: a.body, tab: a.tab, key: a.key }); save(); toast('Snoozed for 10 minutes.'); } closeAlarm(false); },
+  'alarm-taken': () => { const a = alarms[alarms.length - 1]; if (a && a.key) { day(today()).meds[a.key] = Date.now(); save(); renderAll(); FX.buzz(12); toast('Marked as taken. 💪'); } closeAlarm(false); },
+  'alarm-water': () => { addWater(250, today()); closeAlarm(false); },
   'go-today': () => { const t = today(); if (view !== t) changeDay(t); else centerStrip(t, true); setTimeout(updateTodayBtn, 600); },
   'open-cal': () => openCalendar(),
   'day': el => changeDay(el.dataset.d),
@@ -1438,11 +1505,14 @@ function updateTimers() {
 let lastToday = today();
 function checkReminders() {
   const d = today(); const t = day(d); const nm = nowMin(); const p = S.profile; const now = Date.now();
+  // snoozed reminders that are due again
+  const due = (S.settings.snoozed || []).filter(x => x.at <= now);
+  if (due.length) { S.settings.snoozed = S.settings.snoozed.filter(x => x.at > now); save(); due.forEach(x => notify(x.title, x.body, x.tab, { key: x.key })); }
   // medicines
   if (S.settings.remMeds) for (const s of medSlots(d)) {
     const due = t2m(s.tm);
-    if (!s.taken && nm >= due && nm - due <= 120 && !t.notified['med' + s.key]) { t.notified['med' + s.key] = now; save(); notify(`💊 Time for ${s.med.name}`, `${s.med.dose || ''} ${s.med.note ? '· ' + s.med.note : ''}`.trim() || 'Mark it as taken in the app.', 'meds'); renderAll(); }
-    else if (!s.taken && nm - due >= 30 && nm - due <= 120 && t.notified['med' + s.key] && !t.notified['med2' + s.key]) { t.notified['med2' + s.key] = now; save(); notify(`💊 Reminder: ${s.med.name}`, 'Not marked as taken yet.', 'meds'); }
+    if (!s.taken && nm >= due && nm - due <= 120 && !t.notified['med' + s.key]) { t.notified['med' + s.key] = now; save(); notify(`💊 Time for ${s.med.name}`, `${s.med.dose || ''} ${s.med.note ? '· ' + s.med.note : ''}`.trim() || 'Mark it as taken in the app.', 'meds', { key: s.key }); renderAll(); }
+    else if (!s.taken && nm - due >= 30 && nm - due <= 120 && t.notified['med' + s.key] && !t.notified['med2' + s.key]) { t.notified['med2' + s.key] = now; save(); notify(`💊 Reminder: ${s.med.name}`, 'Not marked as taken yet.', 'meds', { key: s.key }); }
   }
   if (!p) return;
   const wake = t2m(p.wake || '07:00'), bed = t2m(p.bed || '23:00');
@@ -1689,7 +1759,17 @@ function init() {
   $('#remWaterEvery').addEventListener('change', e => { S.settings.remWaterEvery = Number(e.target.value); save(); });
   $('#remMeds').addEventListener('change', e => { S.settings.remMeds = e.target.checked; save(); });
   $('#remBed').addEventListener('change', e => { S.settings.remBed = e.target.checked; save(); if (e.target.checked) askNotifOnce(); });
-  $('#remSound').addEventListener('change', e => { S.settings.sound = e.target.checked; save(); });
+  $('#remSound').addEventListener('change', e => { S.settings.sound = e.target.checked; save(); renderRing(); });
+  $('#ringVol').addEventListener('input', e => { S.settings.ring.volume = Number(e.target.value); $('#ringVolVal').textContent = e.target.value + '%'; });
+  $('#ringVol').addEventListener('change', () => { save(); previewRing(S.settings.ring.tone === 'custom' && !S.settings.ring.file ? 'chime' : S.settings.ring.tone); });
+  $('#ringKeep').addEventListener('change', e => { S.settings.ring.keep = e.target.checked; save(); });
+  $('#ringVib').addEventListener('change', e => { S.settings.ring.vibrate = e.target.checked; save(); if (e.target.checked) FX.buzz(200); });
+  $('#ringFile').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Loading your sound…', null, 2500);
+    try { const info = await Ring.setCustom(f); Object.assign(S.settings.ring, { tone: 'custom', file: info.name, fileDur: info.dur }); save(); renderRing(); toast(`Ringtone set: ${esc(info.name)}`); previewRing('custom'); }
+    catch (err) { toast(esc(err.message || 'Could not use that file.')); }
+  });
   ['sleepBed', 'sleepWake'].forEach(id => $('#' + id).addEventListener('input', e => { e.target.dataset.touched = '1'; }));
   $('#importFile').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
