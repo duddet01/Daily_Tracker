@@ -44,7 +44,7 @@ const DEFAULT = () => ({
   chat: [],
   timers: { sleep: null, workout: null },
   settings: {
-    theme: (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light',
+    theme: 'dark',
     remWater: false, remWaterEvery: 60, remMeds: true, remBed: false, sound: true, aiFood: false, lastWaterRem: 0,
     ai: { provider: 'none', key: '', model: '', base: '' },
   },
@@ -375,7 +375,8 @@ function md(s) { // tiny markdown for coach replies
 /* ---------------- charts ---------------- */
 function niceMax(v) { if (v <= 0) return 4; const raw = v / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p * 4; }
 function chart(labels, series = [], lines = [], o = {}) {
-  const W = o.w || 520, H = o.h || 180, L = 38, B = 22, T = 10, R = 8;
+  const elW = o.el ? (document.getElementById(o.el)?.clientWidth || 0) : 0;
+  const W = o.w || (elW > 200 ? Math.min(elW, 1400) : 520), H = o.h || 180, L = 38, B = 22, T = 10, R = 8;
   const vals = [...series.flatMap(s => s.values), ...lines.flatMap(l => Array.isArray(l.values) ? l.values : [l.values])].filter(v => v != null && !isNaN(v));
   const min = o.min ?? 0;
   const max = o.max ?? niceMax(Math.max(min + 1, ...vals) * 1.05);
@@ -475,27 +476,27 @@ function analyze(d = view) {
 }
 function suggestions() {
   const out = []; const p = S.profile; const d = view; const t = peek(d); const T = targets(d);
-  if (!p) return ['Set up your profile so the app can calculate your calorie and water targets.'];
+  if (!p) return [{ ic: 'user', t: 'Set up your profile so the app can calculate your calorie and water targets.', tab: 'profile' }];
   const isToday = d === today(); const nm = nowMin();
   const wake = t2m(p.wake || '07:00'), bed = t2m(p.bed || '23:00');
   const span = ((bed - wake) + 1440) % 1440 || 960;
   const frac = isToday ? clamp(((nm - wake + 1440) % 1440) / span, 0, 1) : 1;
   const w = waterOf(t);
-  if (w < T.water * frac - 250) out.push(`💧 You're behind on water: ${w} ml so far, ~${r0(T.water * frac / 250) * 250} ml expected by now. Have a glass.`);
+  if (w < T.water * frac - 250) out.push({ ic: 'glass-water', t: `Behind on water: <b>${w} ml</b> so far, ~${r0(T.water * frac / 250) * 250} ml expected by now.`, tab: 'water' });
   const tot = totals(t);
-  if (t.food.length && tot.p < T.protein * frac * 0.8) out.push(`🥚 Protein is low (${r0(tot.p)} g). Add curd, paneer, eggs, dal, sprouts or chicken to your next meal.`);
+  if (t.food.length && tot.p < T.protein * frac * 0.8) out.push({ ic: 'egg', t: `Protein is low (<b>${r0(tot.p)} g</b>). Add curd, paneer, eggs, dal or chicken next.`, tab: 'food' });
   const wkMin = sum(lastNDays(7, d), x => sum(peek(x).workouts, w2 => w2.min));
-  if (!t.workouts.length) out.push(wkMin < 150 ? `🏃 ${wkMin} active min this week (aim for 150+). A 20-min brisk walk today helps.` : `✅ ${wkMin} active minutes this week, which is great. A light walk or stretch today is enough.`);
+  if (!t.workouts.length) out.push(wkMin < 150 ? { ic: 'footprints', t: `<b>${wkMin}</b> active min this week (aim 150+). A 20-min brisk walk helps.`, tab: 'workout' } : { ic: 'trophy', t: `<b>${wkMin}</b> active minutes this week, great work. A light stretch is enough today.`, tab: 'workout' });
   const sl = t.sleep;
-  if (sl && sl.hours < T.sleep - 1) out.push(`😴 You slept ${fmtHrs(sl.hours)}. Skip caffeine after 4 pm and aim for bed by ${m2t(bed)}.`);
-  if (!sl && isToday) out.push('😴 Log last night\'s sleep in the Sleep tab.');
+  if (sl && sl.hours < T.sleep - 1) out.push({ ic: 'moon', t: `You slept <b>${fmtHrs(sl.hours)}</b>. No caffeine after 4 pm; aim for bed by ${m2t(bed)}.`, tab: 'sleep' });
+  if (!sl && isToday) out.push({ ic: 'bed', t: 'Log last night\'s sleep.', tab: 'sleep' });
   const due = medSlots(d).filter(s => !s.taken && s.status !== 'upcoming');
-  if (due.length) out.push(`💊 ${due.length} medicine dose${due.length > 1 ? 's' : ''} not marked as taken: ${due.map(s => `${s.med.name} (${s.tm})`).join(', ')}.`);
+  if (due.length) out.push({ ic: 'pill', t: `${due.length} dose${due.length > 1 ? 's' : ''} not marked taken: ${due.map(s => `${esc(s.med.name)} (${s.tm})`).join(', ')}.`, tab: 'meds' });
   const lastMood = t.moods[t.moods.length - 1];
-  if (!lastMood) out.push('🧘 Do a quick mood check-in in the Mind tab.');
-  else if (lastMood.stress >= 7) out.push('🧘 Stress is high. Try 3 minutes of 4-7-8 breathing or the stress-relief yoga flow.');
-  if (sugarStreak() >= 3) out.push(`🍬 ${sugarStreak()} days sugar-free. Keep it going!`);
-  if (!out.length) out.push('🌟 Everything looks on track today. Nice work!');
+  if (!lastMood) out.push({ ic: 'smile', t: 'Do a quick mood check-in.', tab: 'mind' });
+  else if (lastMood.stress >= 7) out.push({ ic: 'wind', t: 'Stress is high. Try 3 minutes of 4-7-8 breathing.', tab: 'mind' });
+  if (sugarStreak() >= 3) out.push({ ic: 'trophy', t: `<b>${sugarStreak()} days</b> sugar-free. Keep it going!`, tab: 'water' });
+  if (!out.length) out.push({ ic: 'sparkles', t: 'Everything looks on track today. Nice work!', tab: 'dashboard' });
   return out;
 }
 
@@ -530,124 +531,163 @@ function goTab(tab) {
   $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   $$('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab));
   window.scrollTo({ top: 0 });
-  if (tab === 'coach') renderCoach();
+  renderAll();
 }
+const GOAL_LINE = { deficit: 'Every healthy choice counts today.', gain: 'Fuel up and lift heavy today.', maintain: 'Stay steady, stay strong.' };
 function renderTop() {
   const t = today();
   const lbl = view === t ? 'Today · ' + shortDate(view) : view === addDays(t, -1) ? 'Yesterday · ' + shortDate(view) : shortDate(view) + ' ' + pdate(view).getFullYear();
   $('#dateLabel').textContent = lbl;
   $('#todayBtn').classList.toggle('hidden', view === t);
   document.documentElement.dataset.theme = S.settings.theme;
+  const meta = $('meta[name="theme-color"]'); if (meta) meta.content = S.settings.theme === 'light' ? '#f3f1fa' : '#212121';
+  const nm = S.profile?.name ? S.profile.name.split(' ')[0] : '';
+  $('#helloName').textContent = nm ? `Hi, ${nm}` : 'Hi there';
+  $('#helloSub').textContent = S.profile ? (GOAL_LINE[S.profile.goal] || GOAL_LINE.maintain) : 'Let\'s set up your profile.';
   const medDue = medSlots(today()).some(s => s.status === 'overdue' || s.status === 'due');
-  const mb = $('.nav-btn[data-tab="meds"]'); const dot = mb.querySelector('.dot');
-  if (medDue && !dot) mb.insertAdjacentHTML('beforeend', '<i class="dot"></i>'); else if (!medDue && dot) dot.remove();
+  for (const el of [$('#catMeds'), $('.side .nav-btn[data-tab="meds"]')]) {
+    if (!el) continue; const dot = el.querySelector('.dot');
+    if (medDue && !dot) el.insertAdjacentHTML('beforeend', '<i class="dot"></i>'); else if (!medDue && dot) dot.remove();
+  }
 }
 let quoteOffset = 0;
 function renderQuote() {
   const n = (Array.from(view).reduce((a, c) => a * 31 + c.charCodeAt(0), 7) + quoteOffset) % QUOTES.length;
   const [q, a] = QUOTES[Math.abs(n)];
-  const h = new Date().getHours();
-  const hi = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  const name = S.profile?.name ? `, ${esc(S.profile.name)}` : '';
-  $('#quoteCard').innerHTML = `<div><div class="hello">${hi}${name} 👋 · Thought for the day</div><div class="q">“${esc(q)}”</div>${a ? `<div class="a">— ${esc(a)}</div>` : ''}</div><button data-action="next-quote" title="Another quote">↻</button>`;
+  $('#quoteCard').innerHTML = `<div class="qi">${icon('quote')}</div><div class="qbody"><span class="tag">Thought for the day</span><div class="q">${esc(q)}</div>${a ? `<div class="a">— ${esc(a)}</div>` : ''}</div><button class="icon-btn sm" data-action="next-quote" title="Another quote">${icon('refresh-cw')}</button>`;
 }
 function ring(eaten, budget) {
-  const R = 62, C = 2 * Math.PI * R, pct = budget ? eaten / budget : 0, over = pct > 1;
-  return `<svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${R}" fill="none" style="stroke:var(--line)" stroke-width="12"/>
-  <circle cx="75" cy="75" r="${R}" fill="none" style="stroke:${over ? 'var(--bad)' : 'var(--c-food)'}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C * Math.min(pct, 1)} ${C}" transform="rotate(-90 75 75)"/>
-  <text x="75" y="72" text-anchor="middle" style="font-size:28px;font-weight:800;fill:var(--ink)">${r0(eaten)}</text>
-  <text x="75" y="94" text-anchor="middle" style="font-size:11px;fill:var(--muted)">of ${r0(budget)} kcal</text></svg>`;
+  const R = 70, C = 2 * Math.PI * R, pct = budget ? eaten / budget : 0, over = pct > 1;
+  return `<svg viewBox="0 0 170 170"><circle cx="85" cy="85" r="${R}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="14"/>
+  <circle cx="85" cy="85" r="${R}" fill="none" style="stroke:${over ? '#ff8a8a' : 'var(--lime)'}" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C * Math.min(pct, 1)} ${C}" transform="rotate(-90 85 85)"/>
+  <text x="85" y="82" text-anchor="middle" fill="#fff" style="font-size:32px;font-weight:800;font-family:Poppins,sans-serif">${r0(eaten)}</text>
+  <text x="85" y="104" text-anchor="middle" fill="rgba(255,255,255,.8)" style="font-size:11px;font-weight:500;font-family:Poppins,sans-serif">of ${r0(budget)} kcal</text></svg>`;
 }
 const barRow = (label, v, max, unit, color) => `<div class="bar-row"><span>${label}</span><div class="bar"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%;background:${color}"></i></div><span>${r0(v)} / ${r0(max)} ${unit}</span></div>`;
+const macRow = (label, v, max, unit) => `<div class="mac"><div class="t">${label}<span>${r0(v)} / ${r0(max)} ${unit}</span></div><div class="bar"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%"></i></div></div>`;
+const VERDICT_IC = { good: 'circle-check-big', warn: 'info', bad: 'flame', info: 'info' };
 function renderDashboard() {
   renderQuote();
   const p = S.profile;
+  const sugg = suggestions().map(s => `<div class="prow sq" data-action="goto" data-tab="${s.tab}" style="cursor:pointer"><div class="pi">${icon(s.ic)}</div><div class="pm"><div class="pt" style="font-weight:500">${s.t}</div></div>${icon('chevron-right')}</div>`).join('');
+  $('#suggestions').innerHTML = sugg;
   if (!p) {
-    $('#calRing').innerHTML = ''; $('#calStats').innerHTML = `<div><p>Set up your profile to get personalised calorie, protein and water targets.</p><button class="btn primary" data-action="goto" data-tab="profile">Set up profile</button></div>`;
+    $('#calRing').innerHTML = ring(0, 0);
+    $('#calStats').innerHTML = `<div style="grid-column:1/-1"><p class="band-sub">Set up your profile to get personalised calorie, protein and water targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Start setup</button></div>`;
     $('#macroBars').innerHTML = ''; $('#analysis').innerHTML = '<p class="muted">Your deficit analysis appears here once your profile is set.</p>';
-    $('#miniCards').innerHTML = ''; $('#chartCal').innerHTML = ''; $('#suggestions').innerHTML = suggestions().map(s => `<li>${s}</li>`).join('');
+    $('#miniCards').innerHTML = ''; $('#chartCal').innerHTML = '';
     return;
   }
   const t = peek(view), T = targets(view), tot = totals(t);
   $('#calRing').innerHTML = ring(tot.kcal, T.budget);
   const left = T.budget - tot.kcal;
   $('#calStats').innerHTML = `
-    <div class="stat"><div class="v">${r0(T.goalBase)}</div><div class="l">Base target</div></div>
-    <div class="stat"><div class="v" style="color:var(--c-burn)">+${r0(T.ex)}</div><div class="l">Burned in workouts</div></div>
-    <div class="stat"><div class="v">${r0(tot.kcal)}</div><div class="l">Eaten</div></div>
-    <div class="stat"><div class="v" style="color:${left < 0 ? 'var(--bad)' : 'var(--good)'}">${left < 0 ? '−' + r0(-left) : r0(left)}</div><div class="l">${left < 0 ? 'Over target' : 'Remaining'}</div></div>`;
-  $('#macroBars').innerHTML = barRow('Protein', tot.p, T.protein, 'g', 'var(--c-food)') + barRow('Carbs', tot.c, T.carbs, 'g', 'var(--c-mood)') + barRow('Fat', tot.f, T.fat, 'g', 'var(--c-burn)');
+    <div class="hstat"><div class="v">${r0(T.goalBase)}</div><div class="l">Base target</div></div>
+    <div class="hstat"><div class="v lime">+${r0(T.ex)}</div><div class="l">Burned</div></div>
+    <div class="hstat"><div class="v">${r0(tot.kcal)}</div><div class="l">Eaten</div></div>
+    <div class="hstat"><div class="v ${left < 0 ? 'warn' : 'lime'}">${left < 0 ? '−' + r0(-left) : r0(left)}</div><div class="l">${left < 0 ? 'Over target' : 'Remaining'}</div></div>`;
+  $('#macroBars').innerHTML = macRow('Protein', tot.p, T.protein, 'g') + macRow('Carbs', tot.c, T.carbs, 'g') + macRow('Fat', tot.f, T.fat, 'g');
   const A = analyze(view);
-  $('#analysis').innerHTML = `<div class="verdict ${A.cls}">${A.verdict}</div><table>${A.rows.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><ul>${A.bullets.map(b => `<li>${b}</li>`).join('')}</ul>`;
-  // mini cards
+  $('#analysis').innerHTML = `<div class="verdict ${A.cls}">${icon(VERDICT_IC[A.cls])}<span>${A.verdict}</span></div><table class="ktable">${A.rows.map((r, i) => `<tr class="${i === A.rows.length - 1 ? 'em' : ''}"><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table><ul class="blist">${A.bullets.map(b => `<li>${b}</li>`).join('')}</ul>`;
   const w = waterOf(t); const sl = t.sleep; const ms = medSlots(view); const mt = ms.filter(s => s.taken).length;
   const lm = t.moods[t.moods.length - 1]; const st = sugarStreak();
   const mini = [
-    ['water', '💧', `${(w / 1000).toFixed(2)} L`, `of ${(T.water / 1000).toFixed(2)} L water`, w / T.water, 'var(--c-water)'],
-    ['workout', '🏋️', `${r0(T.exMin)} min`, `${r0(T.ex)} kcal burned`, T.exMin / 45, 'var(--c-burn)'],
-    ['sleep', '😴', sl ? fmtHrs(sl.hours) : '—', `sleep · goal ${T.sleep} h`, sl ? sl.hours / T.sleep : 0, 'var(--c-sleep)'],
-    ['water', '🍬', `${st} day${st === 1 ? '' : 's'}`, 'sugar-free streak', Math.min(st / 30, 1), 'var(--good)'],
-    ['meds', '💊', ms.length ? `${mt}/${ms.length}` : '—', ms.length ? 'doses taken' : 'no medicines set', ms.length ? mt / ms.length : 0, 'var(--accent)'],
-    ['mind', lm ? MOODS[lm.mood - 1].e : '🧘', lm ? `Stress ${lm.stress}/10` : 'Check in', lm ? MOODS[lm.mood - 1].t + ' mood' : 'how are you feeling?', lm ? (11 - lm.stress) / 10 : 0, 'var(--c-mood)'],
+    ['water', 'droplet', `${(w / 1000).toFixed(2)} L`, `of ${(T.water / 1000).toFixed(1)} L water`, w / T.water, 'var(--water)'],
+    ['workout', 'flame', `${r0(T.exMin)} min`, `${r0(T.ex)} kcal burned`, T.exMin / 45, 'var(--c-burn)'],
+    ['sleep', 'moon', sl ? fmtHrs(sl.hours) : '—', `sleep · goal ${T.sleep} h`, sl ? sl.hours / T.sleep : 0, 'var(--c-sleep)'],
+    ['water', 'candy', `${st} day${st === 1 ? '' : 's'}`, 'sugar-free', Math.min(st / 30, 1), 'var(--lime)'],
+    ['meds', 'pill', ms.length ? `${mt}/${ms.length}` : '—', ms.length ? 'doses taken' : 'no medicines', ms.length ? mt / ms.length : 0, 'var(--purple)'],
+    ['mind', lm ? MOOD_IC[lm.mood] : 'smile', lm ? `Stress ${lm.stress}` : 'Check in', lm ? MOODS[lm.mood - 1].t + ' mood' : 'how do you feel?', lm ? (11 - lm.stress) / 10 : 0, 'var(--c-mood)'],
   ];
-  $('#miniCards').innerHTML = mini.map(([tab, ic, v, l, pct, col]) => `<div class="card mini" data-action="goto" data-tab="${tab}"><div class="ic">${ic}</div><div class="v">${v}</div><div class="l">${l}</div><div class="bar"><i style="width:${clamp(pct * 100, 0, 100)}%;background:${col}"></i></div></div>`).join('');
+  $('#miniCards').innerHTML = mini.map(([tab, ic, v, l, pct, col]) => `<div class="mini" data-action="goto" data-tab="${tab}"><div class="mi">${icon(ic)}</div><div class="v">${v}</div><div class="l">${l}</div><div class="bar"><i style="width:${clamp(pct * 100, 0, 100)}%;background:${col}"></i></div></div>`).join('');
   const days = lastNDays(7);
   const eaten = days.map(d => { const x = peek(d); return x.food.length ? totals(x).kcal : null; });
-  $('#chartCal').innerHTML = chart(days.map(dayLabel), [{ values: eaten, color: 'var(--c-food)' }], [{ values: days.map(d => targets(d).maint), color: 'var(--muted)' }, { values: days.map(d => targets(d).budget), color: 'var(--warn)', dash: true }]);
-  $('#suggestions').innerHTML = suggestions().map(s => `<li>${s}</li>`).join('');
+  $('#chartCal').innerHTML = chart(days.map(dayLabel), [{ values: eaten, color: 'var(--purple)' }], [{ values: days.map(d => targets(d).maint), color: 'var(--muted)' }, { values: days.map(d => targets(d).budget), color: 'var(--lime)', dash: true }], { el: 'chartCal' });
 }
 
 /* ---- food tab ---- */
 let pending = null;
+const FOOD_IC = [
+  [/ice cream|kulfi|gelato/, 'ice-cream-cone'], [/cola|soft drink|energy drink|packaged juice|milkshake|lassi|nimbu|sugarcane/, 'cup-soda'],
+  [/chai|tea|coffee/, 'coffee'], [/water/, 'glass-water'], [/milk|buttermilk|chaas/, 'milk'], [/beer|wine|spirit|whisky/, 'wine'],
+  [/egg|omelette|bhurji/, 'egg'], [/chicken|mutton|tandoori|biryani|momos \(chicken|tikka/, 'drumstick'], [/fish|prawn/, 'fish'],
+  [/salad|sprout|cucumber|carrot|tomato/, 'salad'], [/soup|rasam|sambar/, 'soup'], [/orange|mosambi|lemon/, 'citrus'],
+  [/banana|apple|mango|papaya|melon|grape|guava|pomegranate|pineapple|pear|chikoo|kiwi|berr|date|fruit/, 'apple'],
+  [/almond|cashew|walnut|peanut|nuts|seed|makhana|chana \(roasted|roasted chana/, 'nut'], [/pizza/, 'pizza'],
+  [/sandwich|burger|roll|shawarma|toast|bread|pav/, 'sandwich'], [/cookie|biscuit|cake|pastry|brownie|donut/, 'cookie'],
+  [/gulab|rasgulla|rasmalai|jalebi|ladoo|barfi|mithai|kheer|halwa|chocolate|candy|sugar|jaggery|honey|jam/, 'candy'],
+];
+function foodIcon(name) { const n = name.toLowerCase(); for (const [re, ic] of FOOD_IC) if (re.test(n)) return ic; return 'utensils'; }
 function renderFoodPreview() {
   const el = $('#foodPreview');
   if (!pending) { el.innerHTML = ''; return; }
   const items = pending.items;
   const tot = { kcal: sum(items, i => i.kcal), p: sum(items, i => i.p) };
-  el.innerHTML = `<div class="preview">
-    ${items.length ? items.map((it, i) => `<div class="item">
-      <div class="main-t"><div class="t">${esc(it.name)}${it.sugary ? '<span class="tag">sugary</span>' : ''}${it.kind === 'ai' ? '<span class="tag ai">AI</span>' : ''}${it.water ? '<span class="tag ai">→ water</span>' : ''}</div>
-      <div class="s">${esc(it.txt)} · P ${r1(it.p)} g · C ${r1(it.c)} g · F ${r1(it.f)} g</div></div>
-      <input class="q" type="number" min="0" step="0.25" value="${it.kind === 'ai' ? it.mult : it.qty}" data-pi="${i}" title="${it.kind === 'ai' ? 'Multiplier' : 'Quantity'}" />
-      <div class="k">${it.water ? it.water + ' ml' : r0(it.kcal) + ' kcal'}</div>
-      <button class="x" data-action="preview-del" data-i="${i}" title="Remove">✕</button></div>`).join('') : '<div class="empty">No foods recognised.</div>'}
-    ${pending.unknown.length ? `<div class="unknown">⚠ Not recognised: ${pending.unknown.map(u => `<b>${esc(u)}</b> <button class="btn small ghost" data-action="unknown-custom" data-name="${esc(u)}">add manually</button>`).join(' ')}${aiReady() ? '' : '<br><span class="muted">Tip: connect a free AI in Profile to recognise any food.</span>'}</div>` : ''}
-    <div class="row" style="justify-content:space-between"><b>Total: ${r0(tot.kcal)} kcal · ${r0(tot.p)} g protein</b>
-    <span><button class="btn ghost" data-action="preview-cancel">Cancel</button> <button class="btn primary" data-action="preview-add" ${items.length ? '' : 'disabled'}>Add to ${esc(pending.meal)}</button></span></div></div>`;
+  el.innerHTML = `<div class="preview"><h3>${icon('sparkles')} Here's what I found</h3><div class="rows">
+    ${items.length ? items.map((it, i) => `<div class="prow"><div class="pi ${it.sugary ? 'red' : ''}">${icon(it.water ? 'glass-water' : foodIcon(it.name))}</div>
+      <div class="pm"><div class="pt">${esc(it.name)}${it.sugary ? '<span class="tg s">sugary</span>' : ''}${it.kind === 'ai' ? '<span class="tg ai">AI</span>' : ''}${it.water ? '<span class="tg ai">water</span>' : ''}</div>
+      <div class="ps">${esc(it.txt)} · P ${r1(it.p)} · C ${r1(it.c)} · F ${r1(it.f)}</div></div>
+      <input class="q" type="number" min="0" step="0.25" inputmode="decimal" value="${it.kind === 'ai' ? it.mult : it.qty}" data-pi="${i}" title="${it.kind === 'ai' ? 'Multiplier' : 'Quantity'}" />
+      <div class="pk">${it.water ? it.water + ' ml' : r0(it.kcal) + '<small>kcal</small>'}</div>
+      <button class="x" data-action="preview-del" data-i="${i}" title="Remove">${icon('x')}</button></div>`).join('') : '<div class="empty">No foods recognised.</div>'}</div>
+    ${pending.unknown.length ? `<div class="unknown">Not recognised: ${pending.unknown.map(u => `<b>${esc(u)}</b> <button class="btn sm ghost" data-action="unknown-custom" data-name="${esc(u)}">add manually</button>`).join(' ')}${aiReady() ? '' : '<br><span class="muted">Tip: connect a free AI in Profile to recognise any food.</span>'}</div>` : ''}
+    <div class="row between wrap"><span class="total">${r0(tot.kcal)} kcal · ${r0(tot.p)} g protein</span>
+    <span class="row" style="margin:0"><button class="btn ghost sm" data-action="preview-cancel">Cancel</button><button class="btn primary sm" data-action="preview-add" ${items.length ? '' : 'disabled'}>${icon('plus')} Add to ${esc(pending.meal)}</button></span></div></div>`;
 }
+const MEALS = [['Breakfast', 'sunrise'], ['Lunch', 'sun'], ['Snacks', 'cookie'], ['Dinner', 'moon']];
 function renderFood() {
   const t = peek(view);
   $('#aiFoodToggleWrap').classList.toggle('hidden', !aiReady());
   $('#aiFoodToggle').checked = !!S.settings.aiFood;
+  const ms = $('#mealSel').value;
+  $('#mealChips').innerHTML = MEALS.map(([m, ic]) => `<button class="chip ${m === ms ? 'on' : ''}" data-action="meal-pick" data-m="${m}">${icon(ic)} ${m}</button>`).join('');
   const tot = totals(t);
-  $('#foodTotal').textContent = `${r0(tot.kcal)} kcal · P ${r0(tot.p)} · C ${r0(tot.c)} · F ${r0(tot.f)}`;
-  if (!t.food.length) { $('#foodLog').innerHTML = '<div class="empty">Nothing logged yet.</div>'; return; }
+  $('#foodTotal').textContent = t.food.length ? `${r0(tot.kcal)} kcal · P ${r0(tot.p)} g` : '';
+  if (!t.food.length) { $('#foodLog').innerHTML = '<div class="empty">Nothing logged yet. Tell me what you ate above.</div>'; return; }
   let h = '';
-  for (const meal of ['Breakfast', 'Lunch', 'Snacks', 'Dinner']) {
+  for (const [meal, ic] of MEALS) {
     const list = t.food.filter(f => f.meal === meal); if (!list.length) continue;
-    h += `<div class="meal-h"><span>${meal}</span><span>${r0(sum(list, f => f.kcal))} kcal</span></div><div class="list">` +
-      list.map(f => `<div class="item"><div class="main-t"><div class="t">${esc(f.name)}${f.sugary ? '<span class="tag">sugary</span>' : ''}${f.src === 'ai' ? '<span class="tag ai">AI</span>' : ''}</div>
-      <div class="s">${esc(f.txt)} · P ${r1(f.p)} · C ${r1(f.c)} · F ${r1(f.f)} · ${hm(f.time)}</div></div><div class="k">${r0(f.kcal)} kcal</div>
-      <button class="x" data-action="del-food" data-id="${f.id}" title="Delete">✕</button></div>`).join('') + '</div>';
+    h += `<div class="meal-h"><span>${meal}</span><b>${r0(sum(list, f => f.kcal))} kcal</b></div><div class="rows">` +
+      list.map(f => `<div class="prow"><div class="pi ${f.sugary ? 'red' : ''}">${icon(foodIcon(f.name))}</div><div class="pm"><div class="pt">${esc(f.name)}${f.sugary ? '<span class="tg s">sugary</span>' : ''}${f.src === 'ai' ? '<span class="tg ai">AI</span>' : ''}</div>
+      <div class="ps">${esc(f.txt)} · P ${r1(f.p)} · C ${r1(f.c)} · F ${r1(f.f)} · ${hm(f.time)}</div></div><div class="pk">${r0(f.kcal)}<small>kcal</small></div>
+      <button class="x" data-action="del-food" data-id="${f.id}" title="Delete">${icon('x')}</button></div>`).join('') + '</div>';
   }
   $('#foodLog').innerHTML = h;
 }
 function defaultMeal() { const h = new Date().getHours(); return h < 11 ? 'Breakfast' : h < 16 ? 'Lunch' : h < 19 ? 'Snacks' : 'Dinner'; }
 
 /* ---- workout tab ---- */
+const WO_QUICK = ['walk', 'brisk', 'run', 'weights', 'yoga', 'cycle', 'hiit', 'rope', 'dance', 'badminton', 'cricket', 'swim'];
+const WO_SHORT = { walk: 'Walk', brisk: 'Brisk walk', run: 'Run', weights: 'Gym', yoga: 'Yoga', cycle: 'Cycle', hiit: 'HIIT', rope: 'Skipping', dance: 'Dance', badminton: 'Badminton', cricket: 'Cricket', swim: 'Swim' };
+function woIcon(type) {
+  if (/walk|brisk|treadmill|run|stairs/.test(type)) return 'footprints';
+  if (/hike/.test(type)) return 'mountain';
+  if (/cycle|spin/.test(type)) return 'bike';
+  if (/swim/.test(type)) return 'waves';
+  if (/weights|calisthenics/.test(type)) return 'dumbbell';
+  if (/hiit|rope|aerobics|martial/.test(type)) return 'flame';
+  if (/yoga|pilates|stretch/.test(type)) return 'flower-2';
+  if (/dance/.test(type)) return 'music';
+  if (/badminton|cricket|football|basketball|tennis|tt|volleyball/.test(type)) return 'trophy';
+  if (/housework/.test(type)) return 'house';
+  return 'activity';
+}
 function renderWorkout() {
   const t = peek(view);
+  const ty = $('#woType').value, it = $('#woInt').value;
+  $('#woChips').innerHTML = WO_QUICK.map(id => `<button class="chip ${id === ty ? 'on' : ''}" data-action="wo-type" data-id="${id}">${icon(woIcon(id))} ${WO_SHORT[id]}</button>`).join('');
+  $('#woIntSeg').innerHTML = ['light', 'moderate', 'vigorous'].map(k => `<button class="${k === it ? 'on' : ''}" data-action="wo-int" data-k="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   updateWoEstimate();
   $('#stepsIn').value = t.steps || '';
   if (S.profile) {
     const base = STEP_BASE[String(S.profile.activity)] ?? 5000;
-    $('#stepsInfo').textContent = t.steps ? `${t.steps.toLocaleString()} steps → ~${r0(stepsKcal(t))} extra kcal (steps above your usual ~${base.toLocaleString()} count as extra burn).` : `Steps above your usual ~${base.toLocaleString()} (from your activity level) count as extra burn.`;
+    $('#stepsInfo').textContent = t.steps ? `${t.steps.toLocaleString()} steps → ~${r0(stepsKcal(t))} extra kcal (steps above your usual ~${base.toLocaleString()} count).` : `Steps above your usual ~${base.toLocaleString()} (from your activity level) count as extra burn.`;
   }
   const tot = burnOf(t);
-  $('#woTotal').textContent = `${r0(sum(t.workouts, w => w.min))} min · ${r0(tot)} kcal`;
-  $('#woLog').innerHTML = t.workouts.length ? '<div class="list">' + t.workouts.map(w => `<div class="item"><div class="main-t"><div class="t">${esc(w.name)}</div><div class="s">${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hm(w.time)}</div></div><div class="k">${r0(w.kcal)} kcal</div><button class="x" data-action="del-workout" data-id="${w.id}">✕</button></div>`).join('') + '</div>' : '<div class="empty">No workouts logged.</div>';
+  $('#woTotal').textContent = t.workouts.length || t.steps ? `${r0(sum(t.workouts, w => w.min))} min · ${r0(tot)} kcal` : '';
+  $('#woLog').innerHTML = t.workouts.length ? '<div class="rows">' + t.workouts.map(w => `<div class="prow"><div class="pi">${icon(woIcon(w.type))}</div><div class="pm"><div class="pt">${esc(w.name)}</div><div class="ps">${icon('timer', 'tiny')} ${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hm(w.time)}</div></div><div class="pk">${r0(w.kcal)}<small>kcal</small></div><button class="x" data-action="del-workout" data-id="${w.id}">${icon('x')}</button></div>`).join('') + '</div>' : '<div class="empty">No workouts logged yet.</div>';
   const days = lastNDays(7);
-  $('#chartWo').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => sum(peek(d).workouts, w => w.min)), color: 'var(--c-burn)' }], [], { h: 150 });
+  $('#chartWo').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => sum(peek(d).workouts, w => w.min)), color: 'var(--purple)' }], [], { el: 'chartWo', h: 150 });
 }
 function updateWoEstimate() {
   const min = Number($('#woMin').value) || 0;
@@ -661,15 +701,15 @@ function updateWoEstimate() {
 function renderWater() {
   const t = peek(view); const T = targets(view); const goal = T ? T.water : 2500; const w = waterOf(t);
   $('#bottleFill').style.height = clamp(w / goal * 100, 0, 100) + '%';
-  $('#bottleText').innerHTML = `${(w / 1000).toFixed(2)} L<small class="muted">of ${(goal / 1000).toFixed(2)} L</small>`;
+  $('#bottleText').innerHTML = `${(w / 1000).toFixed(2)} L<small>of ${(goal / 1000).toFixed(2)} L</small>`;
   const leftG = Math.max(0, Math.ceil((goal - w) / 250));
-  $('#waterInfo').textContent = (w >= goal ? '🎉 Goal reached! ' : `${leftG} more glass${leftG === 1 ? '' : 'es'} (250 ml) to go. `) + `Goal = 35 ml × body weight + extra for workout time.` + (t.water.length ? ` Last drink at ${hm(t.water[t.water.length - 1].t)}.` : '');
+  $('#waterInfo').textContent = (w >= goal ? 'Goal reached! ' : `${leftG} more glass${leftG === 1 ? '' : 'es'} to go. `) + `Goal = 35 ml × body weight + extra for workouts.` + (t.water.length ? ` Last drink at ${hm(t.water[t.water.length - 1].t)}.` : '');
   const days = lastNDays(7);
-  $('#chartWater').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => waterOf(peek(d))), color: 'var(--c-water)' }], [{ values: goal, color: 'var(--muted)', dash: true }], { h: 140 });
+  $('#chartWater').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => waterOf(peek(d))), color: 'var(--water)' }], [{ values: goal, color: 'var(--lime)', dash: true }], { el: 'chartWater', h: 140 });
   const st = sugarStreak(), best = Math.max(sugarBest(), st);
-  $('#sugarStreak').innerHTML = `<div class="n">${st}</div><div class="l">day${st === 1 ? '' : 's'} without sugary snacks${S.sugar.slips[today()] ? ' (reset today)' : ''}</div><div class="b">🏆 Best: ${best} days · counting since ${shortDate(sugarSince() > today() ? today() : sugarSince())}</div>`;
+  $('#sugarStreak').innerHTML = `<div class="trophy">${icon('trophy')}</div><div><div class="n">${st}</div><div class="l">day${st === 1 ? '' : 's'} without sugary snacks${S.sugar.slips[today()] ? ' (reset today)' : ''}</div><div class="b">Best: ${best} days · since ${shortDate(sugarSince() > today() ? today() : sugarSince())}</div></div>`;
   const cal = lastNDays(28, today());
-  $('#sugarCalendar').innerHTML = cal.map(d => `<div class="${S.sugar.slips[d] ? 'slip' : d < S.sugar.start ? 'future' : ''}" title="${shortDate(d)}${S.sugar.slips[d] ? ': had sugar' : ''}"></div>`).join('');
+  $('#sugarCalendar').innerHTML = cal.map(d => `<div class="${S.sugar.slips[d] ? 'slip' : d < S.sugar.start ? 'future' : ''} ${d === today() ? 'today' : ''}" title="${shortDate(d)}${S.sugar.slips[d] ? ': had sugar' : ''}"></div>`).join('');
   $('#sugarSince').value = S.sugar.start;
   $('#remWater').checked = S.settings.remWater; $('#remWaterEvery').value = String(S.settings.remWaterEvery);
 }
@@ -677,18 +717,18 @@ function renderWater() {
 /* ---- meds ---- */
 function renderMeds() {
   const slots = medSlots(view);
-  $('#medToday').innerHTML = slots.length ? slots.map(s => `<div class="med-slot ${s.status}"><div class="time">${s.tm}</div><div class="main-t"><div class="t"><b>${esc(s.med.name)}</b> ${esc(s.med.dose || '')}</div><div class="s muted small">${esc(s.med.note || '')}${s.taken ? ` · taken at ${hm(s.taken)}` : s.status === 'overdue' ? ' · missed / overdue' : s.status === 'due' ? ' · due now' : ''}</div></div>
-    ${s.taken ? `<button class="btn small ghost" data-action="med-untake" data-key="${s.key}">Undo</button>` : `<button class="btn small primary" data-action="med-take" data-key="${s.key}">✓ Taken</button>`}</div>`).join('') : '<div class="empty">No medicines scheduled. Add one on the right.</div>';
-  $('#medList').innerHTML = S.meds.length ? '<div class="list">' + S.meds.map(m => `<div class="item"><div class="main-t"><div class="t">${esc(m.name)} <span class="muted small">${esc(m.dose || '')}</span></div><div class="s">${m.times.join(', ')}${m.note ? ' · ' + esc(m.note) : ''}${m.paused ? ' · paused' : ''}</div></div>
-    <button class="btn small ghost" data-action="med-pause" data-id="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button><button class="x" data-action="med-del" data-id="${m.id}">✕</button></div>`).join('') + '</div>' : '<div class="empty">No medicines yet.</div>';
+  $('#medToday').innerHTML = slots.length ? '<div class="rows">' + slots.map(s => `<div class="prow ${s.status}"><div class="pi">${icon(s.taken ? 'check' : 'pill')}</div><div class="pm"><div class="pt">${esc(s.med.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(s.med.dose || '')}</span></div><div class="ps">${icon('alarm-clock', 'tiny')} ${s.tm}${s.med.note ? ' · ' + esc(s.med.note) : ''}${s.taken ? ` · taken ${hm(s.taken)}` : s.status === 'overdue' ? ' · overdue' : s.status === 'due' ? ' · due now' : ''}</div></div>
+    ${s.taken ? `<button class="btn sm act done" data-action="med-untake" data-key="${s.key}">Undo</button>` : `<button class="btn sm primary act" data-action="med-take" data-key="${s.key}">${icon('check')} Take</button>`}</div>`).join('') + '</div>' : '<div class="empty">No medicines scheduled. Add one to get reminders.</div>';
+  $('#medList').innerHTML = S.meds.length ? '<div class="rows">' + S.meds.map(m => `<div class="prow"><div class="pi ${m.paused ? '' : 'lime'}">${icon('alarm-clock')}</div><div class="pm"><div class="pt">${esc(m.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(m.dose || '')}</span></div><div class="ps">${m.times.join(', ')}${m.note ? ' · ' + esc(m.note) : ''}${m.paused ? ' · paused' : ''}</div></div>
+    <button class="btn sm act done" data-action="med-pause" data-id="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button><button class="x" data-action="med-del" data-id="${m.id}">${icon('trash-2')}</button></div>`).join('') + '</div>' : '<div class="empty">Your medicines and supplements will appear here.</div>';
   const a = adherence();
-  $('#medAdherence').textContent = a ? `Last 7 days: ${a.pct}% of doses taken (${a.ok}/${a.tot}).` : '';
+  $('#medAdherence').textContent = a ? `${a.pct}% taken · 7 days` : '';
   $('#remMeds').checked = S.settings.remMeds;
 }
 
 /* ---- sleep ---- */
 let sleepQ = 3;
-function renderStars() { $('#sleepQuality').innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" class="${i <= sleepQ ? 'on' : ''}" data-action="sleep-q" data-q="${i}">★</button>`).join(''); }
+function renderStars() { $('#sleepQuality').innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" class="${i <= sleepQ ? 'on' : ''}" data-action="sleep-q" data-q="${i}" title="${i}/5">${icon('star')}</button>`).join(''); }
 function renderSleep() {
   renderStars();
   const t = peek(view); const goal = S.profile ? Number(S.profile.sleepGoal) || 8 : 8;
@@ -698,35 +738,35 @@ function renderSleep() {
   const debt = sum(logged, h => Math.max(0, goal - h));
   const sl = t.sleep;
   const tips = [];
-  if (avg != null && avg < goal - 0.5) tips.push('Go to bed 20–30 min earlier for a week; small shifts stick better than big ones.');
-  if (sl && sl.quality && sl.quality <= 2) tips.push('Poor quality: keep the room dark and cool, and stop screens 30–45 min before bed.');
+  if (avg != null && avg < goal - 0.5) tips.push(['clock', 'Go to bed 20–30 min earlier for a week; small shifts stick better than big ones.']);
+  if (sl && sl.quality && sl.quality <= 2) tips.push(['moon', 'Poor quality: keep the room dark and cool, and stop screens 30–45 min before bed.']);
   const beds = days.map(d => peek(d).sleep?.bed).filter(Boolean).map(b => { const m = t2m(b); return m < 720 ? m + 1440 : m; });
-  if (beds.length >= 3) { const mean = sum(beds) / beds.length; const sd = Math.sqrt(sum(beds, b => (b - mean) ** 2) / beds.length); if (sd > 60) tips.push(`Your bedtime varies by ±${r0(sd)} min. A consistent schedule improves sleep quality.`); }
-  if (!tips.length) tips.push('Morning sunlight, no caffeine after 4 pm, and a regular wind-down routine help most.');
-  $('#sleepSummary').innerHTML = `
-    <div class="cal-stats" style="margin-bottom:10px">
-      <div class="stat"><div class="v">${sl ? fmtHrs(sl.hours) : '—'}</div><div class="l">${view === today() ? 'Last night' : 'This night'}${sl?.quality ? ' · ' + '★'.repeat(sl.quality) : ''}</div></div>
-      <div class="stat"><div class="v">${avg != null ? fmtHrs(avg) : '—'}</div><div class="l">7-day average</div></div>
-      <div class="stat"><div class="v" style="color:${debt > 3 ? 'var(--bad)' : 'inherit'}">${fmtHrs(debt)}</div><div class="l">Sleep debt this week</div></div>
-      <div class="stat"><div class="v">${sl ? `${sl.bed}–${sl.wake}` : '—'}</div><div class="l">Bed – wake</div></div>
-    </div>
-    ${sl ? `<button class="btn small ghost" data-action="sleep-del">Delete this entry</button>` : ''}
-    <ul class="suggest">${tips.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  $('#chartSleep').innerHTML = chart(days.map(dayLabel), [{ values: hrs, color: 'var(--c-sleep)' }], [{ values: goal, color: 'var(--muted)', dash: true }], { h: 150, max: 12 });
+  if (beds.length >= 3) { const mean = sum(beds) / beds.length; const sd = Math.sqrt(sum(beds, b => (b - mean) ** 2) / beds.length); if (sd > 60) tips.push(['calendar', `Your bedtime varies by ±${r0(sd)} min. A consistent schedule improves sleep quality.`]); }
+  if (!tips.length) tips.push(['sunrise', 'Morning sunlight, no caffeine after 4 pm, and a regular wind-down routine help most.']);
+  $('#sleepSummary').innerHTML = `<div class="stat-grid">
+      <div class="sstat"><div class="v">${sl ? fmtHrs(sl.hours) : '—'}</div><div class="l">${view === today() ? 'Last night' : 'This night'}${sl?.quality ? ' · ' + sl.quality + '/5' : ''}</div></div>
+      <div class="sstat"><div class="v">${avg != null ? fmtHrs(avg) : '—'}</div><div class="l">7-day average</div></div>
+      <div class="sstat"><div class="v" style="color:${debt > 3 ? 'var(--bad)' : 'inherit'}">${fmtHrs(debt)}</div><div class="l">Sleep debt (week)</div></div>
+      <div class="sstat"><div class="v">${sl ? `${sl.bed}–${sl.wake}` : '—'}</div><div class="l">Bed – wake${sl ? ` · <a href="#" data-action="sleep-del" style="color:var(--bad)">delete</a>` : ''}</div></div>
+    </div><div class="tips">${tips.map(([ic, x]) => `<div class="prow sq"><div class="pi">${icon(ic === 'clock' ? 'alarm-clock' : ic)}</div><div class="pm"><div class="pt" style="font-weight:500">${x}</div></div></div>`).join('')}</div>`;
+  $('#chartSleep').innerHTML = chart(days.map(dayLabel), [{ values: hrs, color: 'var(--c-sleep)' }], [{ values: goal, color: 'var(--lime)', dash: true }], { el: 'chartSleep', h: 150, max: 12 });
   $('#remBed').checked = S.settings.remBed;
   if (S.profile && !$('#sleepBed').dataset.touched) { $('#sleepBed').value = S.profile.bed || '23:00'; $('#sleepWake').value = S.profile.wake || '07:00'; }
   updateSleepTimerUI();
 }
 function updateSleepTimerUI() {
   const st = S.timers.sleep;
-  $('#sleepBtn').textContent = st ? '☀️ I woke up' : '🌙 Going to sleep';
+  $('#sleepBtn').innerHTML = st ? `${icon('sunrise')} I woke up` : `${icon('moon')} Going to sleep`;
   $('#sleepWatch').textContent = st ? fmtClock(Date.now() - st) : '—';
 }
 
 /* ---- mind ---- */
 let moodPick = 3, breathKey = 'box', yogaKey = null;
+const MOOD_IC = { 1: 'frown', 2: 'annoyed', 3: 'meh', 4: 'smile', 5: 'laugh' };
 function renderMind() {
-  $('#moodPick').innerHTML = MOODS.map(m => `<button class="${m.v === moodPick ? 'on' : ''}" data-action="mood-pick" data-v="${m.v}"><span>${m.e}</span><small>${m.t}</small></button>`).join('');
+  $('#moodPick').innerHTML = MOODS.map(m => `<button class="${m.v === moodPick ? 'on' : ''}" data-action="mood-pick" data-v="${m.v}" title="${m.t}">${icon(MOOD_IC[m.v])}</button>`).join('');
+  if (!$('#moodLbl')) $('#moodPick').insertAdjacentHTML('afterend', '<div class="mood-lbl" id="moodLbl"></div>');
+  $('#moodLbl').textContent = MOODS[moodPick - 1].t;
   $('#breathPick').innerHTML = Object.entries(BREATHING).map(([k, b]) => `<button class="chip ${k === breathKey ? 'on' : ''}" data-action="breath-pick" data-k="${k}">${esc(b.name)}</button>`).join('');
   if (!breath.running) $('#breathNote').textContent = BREATHING[breathKey].note;
   $('#yogaPick').innerHTML = Object.entries(YOGA_FLOWS).map(([k, f]) => `<button class="chip ${k === yogaKey ? 'on' : ''}" data-action="yoga-pick" data-k="${k}">${esc(f.name)}</button>`).join('');
@@ -736,12 +776,12 @@ function renderMind() {
   $('#mindAdvice').innerHTML = mindAdvice();
   const days = lastNDays(7);
   const avg = (d, k) => { const m = peek(d).moods; return m.length ? sum(m, x => x[k]) / m.length : null; };
-  $('#chartMood').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => avg(d, 'stress')), color: 'var(--bad)' }, { values: days.map(d => { const v = avg(d, 'mood'); return v == null ? null : v * 2; }), color: 'var(--c-mood)' }], [], { h: 170, max: 10, w: 1000 });
+  $('#chartMood').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => avg(d, 'stress')), color: 'var(--bad)' }, { values: days.map(d => { const v = avg(d, 'mood'); return v == null ? null : v * 2; }), color: 'var(--c-mood)' }], [], { el: 'chartMood', h: 170, max: 10 });
   const wkMind = sum(days, d => sum(peek(d).mindful, m => m.min));
-  $('#mindfulTotal').textContent = `🧘 ${r0(wkMind)} mindful min this week`;
-  const entries = [...t.moods.map(m => ({ t: m.time, h: `${MOODS[m.mood - 1].e} ${MOODS[m.mood - 1].t}, stress ${m.stress}/10${m.note ? ' · ' + esc(m.note) : ''}${m.gratitude ? ' · 🙏 ' + esc(m.gratitude) : ''}` })),
-    ...t.mindful.map(m => ({ t: m.time, h: `🧘 ${esc(m.type)}: ${r1(m.min)} min` }))].sort((a, b) => a.t - b.t);
-  $('#mindLog').innerHTML = entries.length ? '<div class="list" style="margin-top:10px">' + entries.map(e => `<div class="item"><div class="main-t"><div class="s">${hm(e.t)}</div><div>${e.h}</div></div></div>`).join('') + '</div>' : '';
+  $('#mindfulTotal').textContent = `${r0(wkMind)} mindful min this week`;
+  const entries = [...t.moods.map(m => ({ t: m.time, ic: MOOD_IC[m.mood], h: `${MOODS[m.mood - 1].t} mood · stress ${m.stress}/10`, s: [m.note, m.gratitude ? 'Grateful for: ' + m.gratitude : ''].filter(Boolean).map(esc).join(' · ') })),
+    ...t.mindful.map(m => ({ t: m.time, ic: 'flower-2', h: `${esc(m.type)}`, s: `${r1(m.min)} min` }))].sort((a, b) => a.t - b.t);
+  $('#mindLog').innerHTML = entries.length ? '<div class="sec"><h2>Today\'s entries</h2></div><div class="rows">' + entries.map(e => `<div class="prow sq"><div class="pi">${icon(e.ic)}</div><div class="pm"><div class="pt">${e.h}</div><div class="ps">${hm(e.t)}${e.s ? ' · ' + e.s : ''}</div></div></div>`).join('') + '</div>' : '';
 }
 function mindAdvice() {
   const t = peek(view); const m = t.moods[t.moods.length - 1];
@@ -811,12 +851,12 @@ const yoga = { running: false, paused: false, i: 0, left: 0, start: 0 };
 function renderYogaIdle() {
   if (!yogaKey) { $('#yogaPlayer').innerHTML = '<p class="muted small">Pick a flow to see the poses and start a guided session with timers.</p>'; return; }
   const f = YOGA_FLOWS[yogaKey];
-  $('#yogaPlayer').innerHTML = `<ol>${f.poses.map(p => `<li>${esc(p[0])} <span class="muted">· ${fmtMS(p[1])}</span></li>`).join('')}</ol><button class="btn primary" data-action="yoga-start">▶ Start guided flow</button>`;
+  $('#yogaPlayer').innerHTML = `<ol>${f.poses.map(p => `<li>${esc(p[0])} <span>· ${fmtMS(p[1])}</span></li>`).join('')}</ol><button class="btn primary" data-action="yoga-start">${icon('play')} Start guided flow</button>`;
 }
 function renderYogaRun() {
   const f = YOGA_FLOWS[yogaKey]; const p = f.poses[yoga.i];
-  $('#yogaPlayer').innerHTML = `<div class="pose"><div class="muted small">Pose ${yoga.i + 1} of ${f.poses.length}</div><div class="name">${esc(p[0])}</div><div class="stopwatch" style="font-size:2rem;text-align:left;padding:4px 0">${fmtMS(yoga.left)}</div><div class="tip">${esc(p[2])}</div></div>
-  <div class="row"><button class="btn" data-action="yoga-pause">${yoga.paused ? '▶ Resume' : '⏸ Pause'}</button><button class="btn" data-action="yoga-next">Next ⏭</button><button class="btn ghost" data-action="yoga-stop">Stop</button></div>
+  $('#yogaPlayer').innerHTML = `<div class="pose"><div class="small" style="opacity:.8">Pose ${yoga.i + 1} of ${f.poses.length}</div><div class="name">${esc(p[0])}</div><div class="stopwatch">${fmtMS(yoga.left)}</div><div class="tip">${esc(p[2])}</div></div>
+  <div class="row"><button class="btn sm" data-action="yoga-pause">${icon(yoga.paused ? 'play' : 'pause')} ${yoga.paused ? 'Resume' : 'Pause'}</button><button class="btn sm" data-action="yoga-next">${icon('skip-forward')} Next</button><button class="btn sm ghost" data-action="yoga-stop">Stop</button></div>
   <ol>${f.poses.map((q, i) => `<li class="${i < yoga.i ? 'done' : i === yoga.i ? 'cur' : ''}">${esc(q[0])}</li>`).join('')}</ol>`;
 }
 function yogaStart() { yoga.running = true; yoga.paused = false; yoga.i = 0; yoga.left = YOGA_FLOWS[yogaKey].poses[0][1]; yoga.start = Date.now(); yoga.active = 0; chime(); renderYogaRun(); }
@@ -898,8 +938,8 @@ function offlineCoach(q) {
   return `Here's your day so far:\n- ${A.verdict.replace(/<[^>]+>/g, '')}\n- Water ${waterOf(t)}/${T.water} ml\n- Active ${r0(T.exMin)} min\n- Sugar-free ${sugarStreak()} days\n\nAsk me about meals, protein, workouts, sleep, stress or your deficit. For open-ended questions, connect a free AI in Profile.`;
 }
 function renderCoach() {
-  $('#coachMode').textContent = aiReady() ? `AI: ${S.settings.ai.provider} · ${S.settings.ai.model || PROVIDERS[S.settings.ai.provider].model}` : 'Offline coach (connect a free AI in Profile)';
-  const msgs = S.chat.length ? S.chat : [{ role: 'assistant', content: `Hi${S.profile?.name ? ' ' + S.profile.name : ''}! I'm your coach. I can see today's food, workouts, water, sleep and mood. Ask me things like "what should I eat for dinner?" or "am I in a deficit?".` }];
+  $('#coachMode').textContent = aiReady() ? `AI · ${S.settings.ai.provider} · ${S.settings.ai.model || PROVIDERS[S.settings.ai.provider].model}` : 'Offline coach · connect a free AI in Profile';
+  const msgs = S.chat.length ? S.chat : [{ role: 'assistant', content: `Hi${S.profile?.name ? ' ' + S.profile.name.split(' ')[0] : ''}! I'm your coach. I can see today's food, workouts, water, sleep and mood. Ask me things like "what should I eat for dinner?" or "am I in a deficit?".` }];
   $('#chat').innerHTML = msgs.map(m => `<div class="msg ${m.role === 'user' ? 'user' : 'bot'}">${m.role === 'user' ? esc(m.content) : md(m.content)}</div>`).join('') + (chatBusy ? '<div class="msg bot typing">Thinking…</div>' : '');
   $('#chat').scrollTop = 1e9;
   const chips = ['Am I in a calorie deficit today?', 'Suggest a high-protein dinner within my calories', 'Plan my workouts for this week', "I'm feeling stressed", 'How can I sleep better?'];
@@ -929,26 +969,26 @@ function renderProfile() {
   aiFieldHints();
   $('#remSound').checked = S.settings.sound;
   $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
-  if (!S.profile) { $('#profileNumbers').innerHTML = '<p class="muted">Fill in your details and save to see BMI, BMR, maintenance calories and targets.</p>'; $('#chartWeight').innerHTML = ''; return; }
+  if (!S.profile) { $('#profileNumbers').innerHTML = `<p class="band-sub">Fill in your details to see BMI, BMR, maintenance calories and targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Guided setup</button>`; $('#chartWeight').innerHTML = ''; return; }
   const T = targets(view); const hM = p.height / 100; const bmi = p.weight / (hM * hM);
-  const cat = bmi < 18.5 ? 'Underweight' : bmi < 23 ? 'Healthy' : bmi < 25 ? 'Healthy (overweight by Asian cut-off ≥23)' : bmi < 30 ? 'Overweight' : 'Obese';
+  const cat = bmi < 18.5 ? 'Underweight' : bmi < 23 ? 'Healthy' : bmi < 25 ? 'Healthy (≥23 is overweight on the Asian cut-off)' : bmi < 30 ? 'Overweight' : 'Obese';
   const lo = 18.5 * hM * hM, hi = 24.9 * hM * hM;
   let eta = '';
   if (p.target && T.adj && Math.sign(p.target - p.weight) === Math.sign(T.goalBase - T.base) && p.target !== p.weight) {
-    const weeks = Math.abs(p.target - p.weight) * 7700 / Math.abs(T.goalBase - T.base) / 7; eta = `<tr><td>Time to reach ${p.target} kg</td><td>~${r0(weeks)} weeks</td></tr>`;
+    const weeks = Math.abs(p.target - p.weight) * 7700 / Math.abs(T.goalBase - T.base) / 7; eta = `<div class="num"><div class="v">~${r0(weeks)} wk</div><div class="l">to reach ${p.target} kg</div></div>`;
   }
-  $('#profileNumbers').innerHTML = `<div class="analysis"><table>
-    <tr><td>BMI</td><td>${r1(bmi)} · ${cat}</td></tr>
-    <tr><td>Healthy weight for your height</td><td>${r0(lo)}–${r0(hi)} kg</td></tr>
-    <tr><td>BMR (Mifflin–St Jeor)</td><td>${r0(T.bmr)} kcal</td></tr>
-    <tr><td>Maintenance (before workouts)</td><td>${r0(T.base)} kcal</td></tr>
-    <tr><td>Daily calorie target</td><td>${r0(T.goalBase)} kcal ${T.adj ? `(${T.adj > 0 ? '+' : ''}${T.adj})` : ''}</td></tr>
-    <tr><td>Protein target</td><td>${r0(T.protein)} g</td></tr>
-    <tr><td>Water target</td><td>${(T.water / 1000).toFixed(2)} L + workout extra</td></tr>${eta}</table>
-    <p class="small muted">Workout calories are added on top of your target on days you exercise.${T.floored ? ' Your target is held at a safe minimum.' : ''}</p></div>`;
+  $('#profileNumbers').innerHTML = `<div class="numgrid">
+    <div class="num lime"><div class="v">${r0(T.goalBase)} kcal</div><div class="l">Daily target ${T.adj ? `(${T.adj > 0 ? '+' : ''}${T.adj})` : ''}</div></div>
+    <div class="num"><div class="v">${r1(bmi)}</div><div class="l">BMI · ${cat}</div></div>
+    <div class="num"><div class="v">${r0(T.bmr)}</div><div class="l">BMR kcal</div></div>
+    <div class="num"><div class="v">${r0(T.base)}</div><div class="l">Maintenance kcal</div></div>
+    <div class="num"><div class="v">${r0(T.protein)} g</div><div class="l">Protein target</div></div>
+    <div class="num"><div class="v">${(T.water / 1000).toFixed(1)} L</div><div class="l">Water target</div></div>
+    <div class="num"><div class="v">${r0(lo)}–${r0(hi)} kg</div><div class="l">Healthy weight range</div></div>${eta}</div>
+    <p class="numnote">Workout calories are added on top of your target on days you exercise.${T.floored ? ' Your target is held at a safe minimum.' : ''}</p>`;
   const days = lastNDays(30, today()); const wts = days.map(d => S.days[d]?.weight ?? null);
   const have = wts.filter(x => x != null);
-  $('#chartWeight').innerHTML = have.length ? chart(days.map((d, i) => i % 5 === 4 ? String(pdate(d).getDate()) : ''), [], [{ values: wts, color: 'var(--accent)', dots: true }].concat(p.target ? [{ values: Number(p.target), color: 'var(--warn)', dash: true }] : []), { h: 150, min: Math.floor(Math.min(...have, p.target || 999) - 2), max: Math.ceil(Math.max(...have, p.target || 0) + 2) }) : '<p class="muted small">Log your weight now and then to see the trend.</p>';
+  $('#chartWeight').innerHTML = have.length ? chart(days.map((d, i) => i % 5 === 4 ? String(pdate(d).getDate()) : ''), [], [{ values: wts, color: 'var(--purple)', dots: true }].concat(p.target ? [{ values: Number(p.target), color: 'var(--lime)', dash: true }] : []), { el: 'chartWeight', h: 150, min: Math.floor(Math.min(...have, p.target || 999) - 2), max: Math.ceil(Math.max(...have, p.target || 0) + 2) }) : '<p class="muted small">Log your weight now and then to see the trend.</p>';
 }
 function aiFieldHints() {
   const pv = $('#aiProvider').value; const P = PROVIDERS[pv];
@@ -978,6 +1018,16 @@ function markSugar(d, how) {
   if (how === 'manual') toast('Streak reset. Tomorrow is a fresh start 💪', { label: 'Undo', fn: () => { if (prev) S.sugar.slips[d] = prev; else delete S.sugar.slips[d]; save(); renderAll(); } }, 6000);
 }
 const ACTIONS = {
+  'meal-pick': el => { $('#mealSel').value = el.dataset.m; renderFood(); if (pending) { pending.meal = el.dataset.m; renderFoodPreview(); } },
+  'wo-type': el => { $('#woType').value = el.dataset.id; renderWorkout(); },
+  'wo-int': el => { $('#woInt').value = el.dataset.k; renderWorkout(); },
+  'wo-min': el => { const v = Math.max(0, (Number($('#woMin').value) || 0) + Number(el.dataset.d)); $('#woMin').value = v || ''; updateWoEstimate(); },
+  'wizard-open': () => wizardOpen(),
+  'wiz-skip': () => wizardClose(),
+  'wiz-back': () => { if (wiz.step > 0) { wiz.step--; renderWizard(); } },
+  'wiz-next': () => { if (wiz.step < WIZ_STEPS.length - 1) { wiz.step++; renderWizard(); } else wizardFinish(); },
+  'wiz-set': el => { wiz.d[el.dataset.k] = el.dataset.v; renderWizard(); },
+  'wiz-bump': el => { const k = el.dataset.k; const v = clamp(Math.round((Number(wiz.d[k]) + Number(el.dataset.d)) * 10) / 10, Number(el.dataset.min), Number(el.dataset.max)); wiz.d[k] = v; const r = $(`#wizInner input[data-wk="${k}"]`); if (r) r.value = v; const sp = $(`#wizInner [data-wv="${k}"]`); if (sp) sp.textContent = v; },
   'goto': el => goTab(el.dataset.tab),
   'prev-day': () => { view = addDays(view, -1); pending = null; renderAll(); },
   'next-day': () => { if (view < today()) { view = addDays(view, 1); pending = null; renderAll(); } },
@@ -1085,7 +1135,7 @@ const ACTIONS = {
     S.timers.sleep = null; save(); updateTimers(); updateSleepTimerUI();
     if (hours < 0.25) { toast('Less than 15 min, so this wasn\'t saved as sleep.'); return; }
     const d = dstr(new Date(end));
-    showModal(`<h3>Good morning ☀️</h3><p>You slept <b>${fmtHrs(hours)}</b> (${hm(start)} → ${hm(end)}). How well did you sleep?</p><div class="stars" id="wakeStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-q="${i}">★</button>`).join('')}</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="wakeSave">Save</button></div>`);
+    showModal(`<h3>Good morning ☀️</h3><p>You slept <b>${fmtHrs(hours)}</b> (${hm(start)} → ${hm(end)}). How well did you sleep?</p><div class="stars" id="wakeStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-q="${i}">${icon('star')}</button>`).join('')}</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="wakeSave">Save</button></div>`);
     let q = 3; const paint = () => $$('#wakeStars button').forEach(b => b.classList.toggle('on', Number(b.dataset.q) <= q)); paint();
     $$('#wakeStars button').forEach(b => b.onclick = () => { q = Number(b.dataset.q); paint(); });
     $('#wakeSave').onclick = () => { day(d).sleep = { bed: hm(start), wake: hm(end), hours: Math.round(hours * 100) / 100, quality: q, source: 'timer' }; save(); closeModal(); renderAll(); toast('😴 Sleep saved'); };
@@ -1177,7 +1227,8 @@ function updateTimers() {
   const w = S.timers.workout, s = S.timers.sleep;
   $('#pillWorkout').classList.toggle('hidden', !w); $('#pillSleep').classList.toggle('hidden', !s);
   if (w) { const txt = fmtClock(Date.now() - w); $('#pillWorkout span').textContent = txt; $('#woWatch').textContent = txt; } else $('#woWatch').textContent = '0:00:00';
-  $('#woStartBtn').textContent = w ? '⏹ Stop' : '▶ Start';
+  const b = $('#woStartBtn');
+  if (b.dataset.state !== (w ? 'run' : 'idle')) { b.dataset.state = w ? 'run' : 'idle'; b.innerHTML = icon(w ? 'square' : 'play'); b.classList.toggle('running', !!w); }
   if (s) { $('#pillSleep span').textContent = fmtClock(Date.now() - s); if (currentTab === 'sleep') $('#sleepWatch').textContent = fmtClock(Date.now() - s); }
 }
 let lastToday = today();
@@ -1216,8 +1267,75 @@ function tick() {
   if (t !== lastToday) { if (view === lastToday) view = t; lastToday = t; renderAll(); }
 }
 
+/* ---------------- setup wizard ---------------- */
+const WIZ_STEPS = ['welcome', 'gender', 'age', 'height', 'weight', 'goal', 'activity', 'about'];
+const ACT_OPTS = [['1.2', 'Mostly sitting', 'Study, desk job, little walking'], ['1.375', 'Lightly active', 'Some walking during the day'], ['1.55', 'Moderately active', 'On my feet most of the day'], ['1.725', 'Very active', 'Physical job or very active lifestyle']];
+const GOAL_OPTS = [['deficit', 'Lose fat', 'Calorie deficit'], ['maintain', 'Maintain weight', 'Stay where I am'], ['gain', 'Build muscle', 'Calorie surplus']];
+const DIET_OPTS = [['any', 'No restriction'], ['veg', 'Vegetarian'], ['egg', 'Eggetarian'], ['vegan', 'Vegan'], ['jain', 'Jain']];
+const wiz = { step: 0, d: {} };
+function wizardOpen() {
+  const p = S.profile || {};
+  wiz.step = S.profile ? 1 : 0;
+  wiz.d = { name: p.name || '', gender: p.gender || null, age: p.age || 22, height: p.height || 165, weight: p.weight || 60, target: p.target || '', goal: p.goal || 'deficit', pace: p.pace || 'moderate', activity: String(p.activity || '1.2'), diet: p.diet || 'any', wake: p.wake || '07:00', bed: p.bed || '23:00', sleepGoal: p.sleepGoal || 8 };
+  $('#wizard').classList.remove('hidden'); document.body.style.overflow = 'hidden'; renderWizard();
+}
+function wizardClose() { $('#wizard').classList.add('hidden'); document.body.style.overflow = ''; }
+const ruler = (k, min, max, step, unit) => `<div class="wiz-big"><span data-wv="${k}">${wiz.d[k]}</span><small>${unit}</small></div>
+  <div class="wiz-steps"><button class="round" style="background:var(--purple)" data-action="wiz-bump" data-k="${k}" data-d="${-step}" data-min="${min}" data-max="${max}">−</button>
+  <div class="ruler" style="width:240px"><input type="range" data-wk="${k}" min="${min}" max="${max}" step="${step}" value="${wiz.d[k]}" /><div class="rl"><span>${min}</span><span>${Math.round((min + max) / 2)}</span><span>${max}</span></div></div>
+  <button class="round" style="background:var(--purple)" data-action="wiz-bump" data-k="${k}" data-d="${step}" data-min="${min}" data-max="${max}">+</button></div>`;
+function renderWizard() {
+  const s = WIZ_STEPS[wiz.step], d = wiz.d;
+  let title = '', strip = '', body = '', next = 'Continue', canNext = true;
+  if (s === 'welcome') {
+    body = `<div class="wiz-hero">DT</div><div class="wiz-title" style="margin-top:18px">Welcome to Daily Tracker</div>
+      <div class="opt-list" style="max-width:320px">${[['utensils', 'Track calories by just typing what you ate'], ['dumbbell', 'Log workouts and see calories burned'], ['droplet', 'Water, sugar streak and medicine reminders'], ['moon', 'Sleep, mood and stress, with guided breathing']].map(([ic, t]) => `<div class="prow sq"><div class="pi">${icon(ic)}</div><div class="pm"><div class="pt" style="font-weight:500">${t}</div></div></div>`).join('')}</div>`;
+    next = 'Get started';
+  } else if (s === 'gender') {
+    title = 'What\'s your gender?'; strip = 'Used to estimate how many calories your body burns.';
+    body = `<button class="gender ${d.gender === 'male' ? 'on' : ''}" data-action="wiz-set" data-k="gender" data-v="male"><span class="gc">♂</span>Male</button>
+      <button class="gender ${d.gender === 'female' ? 'on' : ''}" data-action="wiz-set" data-k="gender" data-v="female"><span class="gc">♀</span>Female</button>
+      <button class="wiz-other ${d.gender === 'other' ? 'on' : ''}" data-action="wiz-set" data-k="gender" data-v="other">Other / prefer not to say</button>`;
+    canNext = !!d.gender;
+  } else if (s === 'age') {
+    title = 'How old are you?'; strip = 'Your metabolism changes with age.'; body = ruler('age', 13, 80, 1, 'years');
+  } else if (s === 'height') {
+    title = 'What is your height?'; strip = 'In centimetres (5 ft 7 in ≈ 170 cm).'; body = ruler('height', 120, 220, 1, 'cm');
+  } else if (s === 'weight') {
+    title = 'What is your weight?'; strip = 'You can log changes later in Profile.'; body = ruler('weight', 30, 150, 0.5, 'kg');
+  } else if (s === 'goal') {
+    title = 'What is your goal?'; strip = 'This sets your daily calorie target.';
+    body = `<div class="opt-list">${GOAL_OPTS.map(([v, t, sub]) => `<button class="opt ${d.goal === v ? 'on' : ''}" data-action="wiz-set" data-k="goal" data-v="${v}">${t}<small>${sub}</small></button>`).join('')}</div>
+      ${d.goal !== 'maintain' ? `<div style="width:100%"><div class="muted small center" style="margin-bottom:6px">Pace</div><div class="seg">${[['mild', 'Gentle'], ['moderate', 'Moderate'], ['fast', 'Faster']].map(([v, t]) => `<button class="${d.pace === v ? 'on' : ''}" data-action="wiz-set" data-k="pace" data-v="${v}">${t}</button>`).join('')}</div></div>
+      <input class="wiz-input" type="number" step="0.1" inputmode="decimal" placeholder="Target weight in kg (optional)" data-wi="target" value="${d.target}" />` : ''}`;
+  } else if (s === 'activity') {
+    title = 'Physical activity level'; strip = 'Your everyday movement, not counting workouts (you log those separately).';
+    body = `<div class="opt-list">${ACT_OPTS.map(([v, t, sub]) => `<button class="opt ${d.activity === v ? 'on' : ''}" data-action="wiz-set" data-k="activity" data-v="${v}">${t}<small>${sub}</small></button>`).join('')}</div>`;
+  } else if (s === 'about') {
+    title = 'Almost done'; strip = 'A few last details to personalise your coach.';
+    body = `<input class="wiz-input" placeholder="Your first name" data-wi="name" value="${esc(d.name)}" />
+      <div class="chips center">${DIET_OPTS.map(([v, t]) => `<button class="chip ${d.diet === v ? 'on' : ''}" data-action="wiz-set" data-k="diet" data-v="${v}">${t}</button>`).join('')}</div>
+      <div class="form-grid" style="width:100%;max-width:320px"><label>Usually wake up<input type="time" data-wi="wake" value="${d.wake}" /></label><label>Usually sleep<input type="time" data-wi="bed" value="${d.bed}" /></label></div>`;
+    next = 'Start tracking';
+  }
+  const dots = WIZ_STEPS.slice(1).map((_, i) => `<i class="${i < wiz.step ? 'on' : ''}"></i>`).join('');
+  $('#wizInner').innerHTML = `<div class="wiz-top">${wiz.step > 0 ? `<button class="wiz-back" data-action="wiz-back">${icon('chevron-left')} Back</button>` : '<span></span>'}${wiz.step > 0 ? `<div class="wiz-dots">${dots}</div>` : ''}<button class="wiz-back" data-action="wiz-skip">${S.profile ? 'Close' : 'Skip'}</button></div>
+    ${title ? `<div class="wiz-title">${title}</div>` : ''}${strip ? `<div class="wiz-strip">${strip}</div>` : ''}
+    <div class="wiz-body">${body}</div>
+    <div class="wiz-foot"><button class="btn ${s === 'welcome' || s === 'about' ? 'primary' : 'dark'} big" data-action="wiz-next" ${canNext ? '' : 'disabled'}>${next}</button></div>`;
+}
+function wizardFinish() {
+  const d = wiz.d;
+  const p = { name: d.name.trim(), gender: d.gender || 'other', age: Number(d.age), height: Number(d.height), weight: Number(d.weight), target: d.target === '' ? null : Number(d.target),
+    activity: Number(d.activity), goal: d.goal, pace: d.goal === 'maintain' ? 'moderate' : d.pace, wake: d.wake, bed: d.bed, sleepGoal: Number(d.sleepGoal) || 8, diet: d.diet };
+  S.profile = p; if (!day(today()).weight) day(today()).weight = p.weight;
+  save(); wizardClose(); renderAll(); goTab('dashboard');
+  toast(`All set${p.name ? ', ' + esc(p.name) : ''}! Your daily target is ${r0(targets(today()).goalBase)} kcal.`, null, 6000);
+}
+
 /* ---------------- init ---------------- */
 function init() {
+  hydrateIcons();
   buildFoodIndex();
   $('#woType').innerHTML = EXERCISES.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   $('#mealSel').value = defaultMeal();
@@ -1239,6 +1357,11 @@ function init() {
     const keep = document.activeElement === inp; renderFoodPreview();
     if (keep) { const ni = $(`#foodPreview input.q[data-pi="${i}"]`); if (ni) { ni.focus(); const L = ni.value.length; try { ni.setSelectionRange(L, L); } catch (_) { /* number inputs */ } } }
   });
+  $('#wizInner').addEventListener('input', e => {
+    const k = e.target.dataset.wk || e.target.dataset.wi; if (!k) return;
+    wiz.d[k] = e.target.value;
+    if (e.target.dataset.wk) { const sp = $(`#wizInner [data-wv="${k}"]`); if (sp) sp.textContent = e.target.value; }
+  });
   $('#aiFoodToggle').addEventListener('change', e => { S.settings.aiFood = e.target.checked; save(); });
   $('#aiProvider').addEventListener('change', aiFieldHints);
   $('#remWater').addEventListener('change', e => { S.settings.remWater = e.target.checked; S.settings.lastWaterRem = Date.now(); save(); if (e.target.checked) { toast(`💧 Water reminders every ${S.settings.remWaterEvery} min`); askNotifOnce(); } });
@@ -1257,10 +1380,8 @@ function init() {
     e.target.value = '';
   });
   renderAll();
-  if (!S.profile) {
-    goTab('profile');
-    showModal(`<h3>Welcome to Daily Tracker 👋</h3><p>Start by filling in your details (gender, age, height, weight, activity and goal). The app uses them to calculate your calorie budget, protein and water targets.</p><p class="small muted">Everything is stored only in this browser. Nothing is uploaded.</p><div class="row" style="justify-content:flex-end"><button class="btn primary" data-action="modal-close">Let's go</button></div>`);
-  }
+  if (!S.profile) wizardOpen();
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(renderAll, 200); });
   setInterval(tick, 1000);
   setInterval(checkReminders, 30000); setTimeout(checkReminders, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderAll(); checkReminders(); } });

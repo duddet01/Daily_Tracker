@@ -16,6 +16,13 @@ Then open http://localhost:8000. In Chrome or Edge, click the install icon in th
 
 **On your phone:** host the folder for free on GitHub Pages or Netlify, open the link in Chrome on Android, then use *Add to Home screen*.
 
+## Look & feel
+
+Dark violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community. It was rebuilt from scratch in HTML/CSS, with no assets copied. Features:
+- Phone-first layout with a bottom tab bar (Home, Food, Workout, Coach, Profile) and quick tiles for Water, Sleep, Medicines and Mind
+- Guided setup wizard (gender, age, height, weight, goal, activity) that you can re-run from Profile → *Guided setup*
+- Light theme available with the ☀/🌙 button
+
 ## Features → checklist
 
 | # | Your requirement | Where |
@@ -69,16 +76,24 @@ Reminders for water, medicines and bedtime fire while the app is open in a tab o
 ```
 index.html            layout
 css/styles.css        styling (light + dark)
+js/icons.js           icon set (Lucide)
 js/data.js            food database, exercises (MET), yoga, breathing, quotes
 js/app.js             all logic
 manifest.webmanifest  install-as-app metadata
 sw.js                 offline cache + notification clicks
-icon.svg              app icon
+icon.svg, icons/      app icons
+fonts/                Poppins font files
 ```
 
 To add foods permanently, add a row to `FOOD_ROWS` in `js/data.js`:
 `["Name", "alias|alias", "unit", grams, kcal, protein, carbs, fat, "s" if sugary]`.
 
 Back up your data with **Export backup** in Profile. Clearing browser data erases it.
+
+## Credits
+
+- Icons: [Lucide](https://lucide.dev) (ISC License; see `LICENSE-lucide.txt`)
+- Font: [Poppins](https://fonts.google.com/specimen/Poppins) by Indian Type Foundry (SIL Open Font License 1.1), self-hosted in `fonts/`
+- Design inspiration: "Fitness App UI Kit (FitBody)" by Vectorfair on Figma Community
 
 *Not medical advice. Talk to a doctor before big diet changes or anything about medicines.*
