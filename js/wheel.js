@@ -127,6 +127,18 @@ class Wheel {
         }
       }
       this.lastRange = [lo, hi];
+    } else if (o.variant === 'ruler') {
+      // numbers fade and shrink as they slide under the pointer (the big number above shows the value)
+      const lo = Math.max(0, Math.floor(p) - 4), hi = Math.min(n - 1, Math.ceil(p) + 4);
+      for (let k = this.lastRange[0]; k <= this.lastRange[1]; k++) {
+        if (k < lo || k > hi) { const e = this.els[k] && this.els[k].querySelector('span'); if (e) { e.style.opacity = ''; e.style.transform = ''; } }
+      }
+      for (let k = lo; k <= hi; k++) {
+        const e = this.els[k].querySelector('span'); if (!e) continue;
+        const f = Math.max(0, Math.min(1, (Math.abs(k - p) - 0.9) / 1.6));
+        e.style.opacity = f.toFixed(2); e.style.transform = `scale(${(0.7 + 0.3 * f).toFixed(3)})`;
+      }
+      this.lastRange = [lo, hi];
     }
     if (i !== this.idx) {
       this.els[this.idx] && this.els[this.idx].classList.remove('sel');

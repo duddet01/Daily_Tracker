@@ -41,6 +41,7 @@ const DEFAULT = () => ({
   meds: [],
   sugar: { start: today(), slips: {} },
   customFoods: [],
+  customWorkouts: [],
   chat: [],
   timers: { sleep: null, workout: null },
   settings: {
@@ -91,8 +92,8 @@ const PACE = { deficit: { mild: -250, moderate: -500, fast: -750 }, gain: { mild
 const STEP_BASE = { '1.2': 4000, '1.375': 7000, '1.55': 10000, '1.725': 13000 };
 function bmr(p) { const b = 10 * p.weight + 6.25 * p.height - 5 * p.age; return b + (p.gender === 'male' ? 5 : p.gender === 'female' ? -161 : -78); }
 function exKcal(w, kg) {
-  const ex = EXERCISES.find(e => e.id === w.type) || EXERCISES[EXERCISES.length - 1];
-  const met = ex.met * (INTENSITY[w.intensity] || 1);
+  const ex = exById(w.type);
+  const met = (w.met || (ex ? ex.met : 4)) * (INTENSITY[w.intensity] || 1);
   return Math.max(0, (met - 1) * 3.5 * kg / 200 * w.min); // net of resting burn (already in maintenance)
 }
 function stepsKcal(t) {
@@ -895,7 +896,9 @@ function defaultMeal() { const h = new Date().getHours(); return h < 11 ? 'Break
 /* ---- workout tab ---- */
 const WO_QUICK = ['walk', 'brisk', 'run', 'weights', 'yoga', 'cycle', 'hiit', 'rope', 'dance', 'badminton', 'cricket', 'swim'];
 const WO_SHORT = { walk: 'Walk', brisk: 'Brisk walk', run: 'Run', weights: 'Gym', yoga: 'Yoga', cycle: 'Cycle', hiit: 'HIIT', rope: 'Skipping', dance: 'Dance', badminton: 'Badminton', cricket: 'Cricket', swim: 'Swim' };
-function woIcon(type) {
+function woIcon(type, name = '') {
+  if (!EXERCISES.some(e => e.id === type)) { const ex = exById(type); type = (ex ? ex.name : name || '').toLowerCase(); type = (woMatches(type)[0] || { id: type }).id + ' ' + type; }
+  if (/ball|kabaddi|kho|hockey|golf|squash|sport/.test(type)) return 'trophy';
   if (/walk|brisk|treadmill|run|stairs/.test(type)) return 'footprints';
   if (/hike/.test(type)) return 'mountain';
   if (/cycle|spin/.test(type)) return 'bike';
@@ -908,6 +911,98 @@ function woIcon(type) {
   if (/housework/.test(type)) return 'house';
   return 'activity';
 }
+/* ---- find any workout: the built-in list first (with everyday names), then the AI coach ---- */
+const WO_SYN = {
+  weights: ['gym', 'lifting', 'weightlifting', 'strength training', 'bench press', 'deadlift', 'bodybuilding', 'dumbbells'],
+  run: ['jog', 'jogging', 'running', 'sprint', 'sprints', 'marathon'], walk: ['walking', 'stroll', 'morning walk', 'evening walk'],
+  brisk: ['power walk', 'fast walk'], cycle: ['cycling', 'bike', 'biking', 'bicycle'], spin: ['spinning', 'spin class', 'exercise bike'],
+  swim: ['swimming', 'laps'], calisthenics: ['push ups', 'pushups', 'pull ups', 'pullups', 'squats', 'bodyweight', 'plank', 'planks'],
+  hiit: ['crossfit', 'tabata', 'circuit', 'bootcamp', 'burpees'], rope: ['skipping', 'jump rope', 'jumping rope'],
+  stairs: ['stair', 'stairmaster'], elliptical: ['cross trainer', 'crosstrainer'], rowing: ['row', 'rower'],
+  yoga: ['asanas', 'hatha', 'yin yoga'], poweryoga: ['surya namaskar', 'sun salutation', 'vinyasa', 'ashtanga'], pilates: ['reformer'],
+  stretch: ['stretching', 'mobility', 'foam rolling', 'warm up', 'cool down'],
+  dance: ['zumba', 'garba', 'bhangra', 'dandiya', 'salsa', 'hip hop', 'bollywood'], aerobics: ['step aerobics', 'aqua aerobics'],
+  badminton: ['shuttle'], cricket: ['nets', 'batting', 'bowling'], football: ['soccer', 'futsal'], basketball: ['hoops'],
+  tennis: ['lawn tennis'], tt: ['ping pong', 'table-tennis'], hike: ['hiking', 'trek', 'trekking'],
+  martial: ['boxing', 'kickboxing', 'karate', 'taekwondo', 'mma', 'judo', 'kung fu', 'muay thai', 'sparring'],
+  housework: ['cleaning', 'mopping', 'sweeping', 'gardening', 'chores'],
+};
+const allWorkouts = () => EXERCISES.concat(S.customWorkouts || []);
+const exById = id => allWorkouts().find(e => e.id === id);
+const woNorm = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// best matches first: { id, score } (3 = name or everyday name, 2 = starts like one, 1 = shares a word)
+function woMatches(q) {
+  q = woNorm(q); if (!q) return [];
+  const out = [];
+  for (const e of allWorkouts()) {
+    const names = [woNorm(e.name), ...(WO_SYN[e.id] || [])].concat(woNorm(e.name).split(' / '));
+    let sc = 0;
+    for (const n of names) {
+      if (!n) continue;
+      if (n === q || (q.length >= 3 && (` ${n} `.includes(` ${q} `) || ` ${q} `.includes(` ${n} `)))) sc = Math.max(sc, 3);
+      else if (q.length >= 3 && n.startsWith(q)) sc = Math.max(sc, 2);
+      else if (q.split(' ').some(w => w.length >= 4 && n.split(' ').some(x => x.startsWith(w)))) sc = Math.max(sc, 1);
+    }
+    if (sc && e.id !== 'other') out.push({ id: e.id, score: sc });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+// "45 min pickleball, hard" -> { q: 'pickleball', min: 45, intensity: 'vigorous' }
+function parseWoText(raw) {
+  let t = ' ' + String(raw).toLowerCase() + ' ', min = null, intensity = null;
+  t = t.replace(/(\d+(?:\.\d+)?)\s*(?:h|hr|hrs|hour|hours)\b(?:\s*(\d+)\s*(?:m|min|mins|minutes)\b)?/, (m, h, mm) => { min = Math.round(Number(h) * 60 + Number(mm || 0)); return ' '; });
+  t = t.replace(/(\d+)\s*(?:m|min|mins|minute|minutes)\b/, (m, mm) => { if (min == null) min = Number(mm); return ' '; });
+  t = t.replace(/\b(easy|light|slow|gentle|relaxed)\b/, () => { intensity = 'light'; return ' '; })
+    .replace(/\b(hard|intense|vigorous|fast|heavy|tough)\b/, () => { intensity = 'vigorous'; return ' '; })
+    .replace(/\b(moderate|medium|normal)\b/, () => { intensity = 'moderate'; return ' '; });
+  const q = woNorm(t.replace(/\b(i|did|played|play|went|for|of|a|an|the|some|session|today|workout)\b/g, ' '));
+  return { q, min: min && min > 0 ? Math.min(240, min) : null, intensity };
+}
+async function aiWorkout(text) {
+  const sys = 'You estimate the energy cost of physical activities. The user describes one activity, maybe with a duration or effort. Return ONLY a JSON object, no prose: {"name": short English name in Title Case, "met": number (MET for a typical moderate effort of this activity, from the Compendium of Physical Activities), "minutes": number or null (only if the user gave a duration), "intensity": "light" | "moderate" | "vigorous" | null (only if the user described the effort)}. If it is not a physical activity, return {"name": null}.';
+  const out = await aiCall([{ role: 'user', content: text }], sys, true);
+  const a = out.indexOf('{'), b = out.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('the AI did not answer in the expected format');
+  const j = JSON.parse(out.slice(a, b + 1));
+  if (!j.name) throw new Error('that doesn\'t look like a workout');
+  const met = Number(j.met);
+  if (!(met >= 1 && met <= 20)) throw new Error('the AI gave an odd estimate');
+  return { name: String(j.name).slice(0, 40), met: Math.round(met * 10) / 10, minutes: Number(j.minutes) > 0 ? Number(j.minutes) : null, intensity: INTENSITY[j.intensity] ? j.intensity : null };
+}
+function addCustomWo(name, met) {
+  S.customWorkouts = S.customWorkouts || [];
+  const have = S.customWorkouts.find(c => woNorm(c.name) === woNorm(name));
+  if (have) { have.met = met; return have; }
+  const c = { id: 'c_' + uid(), name: name.replace(/^./, x => x.toUpperCase()), met };
+  S.customWorkouts.push(c); return c;
+}
+function fillWoTypes() {
+  const cur = $('#woType').value;
+  $('#woType').innerHTML = EXERCISES.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')
+    + (S.customWorkouts || []).map(e => `<option value="${e.id}">${esc(e.name)} (yours)</option>`).join('');
+  if (cur && exById(cur)) $('#woType').value = cur;
+}
+function chooseWo(id, p = {}) {
+  fillWoTypes(); $('#woType').value = id;
+  if (p.intensity) $('#woInt').value = p.intensity;
+  $('#woSearch').value = ''; $('#woFound').innerHTML = '';
+  renderWorkout(); syncPicks();
+  if (p.min) setWoMin(p.min, true);
+  FX.buzz(8);
+}
+function woSuggest() {
+  const raw = $('#woSearch').value, p = parseWoText(raw), box = $('#woFound');
+  if (!p.q) { box.innerHTML = ''; return; }
+  const m = woMatches(p.q).slice(0, 4);
+  box.innerHTML = m.map(x => { const e = exById(x.id); return `<button class="chip" data-action="wo-pick" data-id="${x.id}">${icon(woIcon(x.id))} ${esc(e.name)}</button>`; }).join('')
+    + (m.length && m[0].score >= 3 ? '' : aiReady() ? `<button class="chip ai" data-action="wo-find" data-ai="1">${icon('sparkles')} Ask AI about “${esc(p.q)}”</button>` : '');
+}
+function woOffline(q) {
+  $('#woFound').innerHTML = `<div class="wo-hint">“${esc(q)}” isn't in the list. How hard is it?</div>`
+    + [['Easy', 3.5], ['Moderate', 5], ['Hard', 7.5]].map(([l, met]) => `<button class="chip" data-action="wo-custom" data-name="${esc(q)}" data-met="${met}">${l} · MET ${met}</button>`).join('')
+    + `<div class="wo-hint muted-on-band">Tip: connect a free AI in Profile and it will estimate any workout for you.</div>`;
+}
+
 function setWoMin(v, smooth) {
   v = clamp(Math.round(Number(v) || 0), 1, 240);
   $('#woMin').value = v; $('#woMinBig').textContent = v;
@@ -917,7 +1012,9 @@ function setWoMin(v, smooth) {
 function renderWorkout() {
   const t = peek(view);
   const ty = $('#woType').value, it = $('#woInt').value;
-  $('#woChips').innerHTML = WO_QUICK.map(id => `<button class="chip ${id === ty ? 'on' : ''}" data-action="wo-type" data-id="${id}">${icon(woIcon(id))} ${WO_SHORT[id]}</button>`).join('');
+  const sel = !WO_QUICK.includes(ty) && exById(ty);           // a chosen activity that has no quick chip still shows as one
+  $('#woChips').innerHTML = (sel ? `<button class="chip on" data-action="wo-type" data-id="${ty}">${icon(woIcon(ty))} ${esc(sel.name.length > 22 ? sel.name.slice(0, 21) + '…' : sel.name)}</button>` : '')
+    + WO_QUICK.map(id => `<button class="chip ${id === ty ? 'on' : ''}" data-action="wo-type" data-id="${id}">${icon(woIcon(id))} ${WO_SHORT[id]}</button>`).join('');
   $('#woIntSeg').innerHTML = ['light', 'moderate', 'vigorous'].map(k => `<button class="${k === it ? 'on' : ''}" data-action="wo-int" data-k="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   $('#woMinBig').textContent = $('#woMin').value;
   if (woWheel) woWheel.setValue(Number($('#woMin').value));
@@ -929,7 +1026,7 @@ function renderWorkout() {
   }
   const tot = burnOf(t);
   $('#woTotal').textContent = t.workouts.length || t.steps ? `${r0(sum(t.workouts, w => w.min))} min · ${r0(tot)} kcal` : '';
-  $('#woLog').innerHTML = t.workouts.length ? '<div class="rows">' + t.workouts.map(w => `<div class="prow" data-row="w-${w.id}"><div class="pi">${icon(woIcon(w.type))}</div><div class="pm"><div class="pt">${esc(w.name)}</div><div class="ps">${icon('timer', 'tiny')} ${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hmShow(w.time)}</div></div><div class="pk">${r0(w.kcal)}<small>kcal</small></div><button class="x" data-action="del-workout" data-id="${w.id}">${icon('x')}</button></div>`).join('') + '</div>' : `<div class="empty">${icon('dumbbell')}<br>No workouts logged yet.</div>`;
+  $('#woLog').innerHTML = t.workouts.length ? '<div class="rows">' + t.workouts.map(w => `<div class="prow" data-row="w-${w.id}"><div class="pi">${icon(woIcon(w.type, w.name))}</div><div class="pm"><div class="pt">${esc(w.name)}</div><div class="ps">${icon('timer', 'tiny')} ${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hmShow(w.time)}</div></div><div class="pk">${r0(w.kcal)}<small>kcal</small></div><button class="x" data-action="del-workout" data-id="${w.id}">${icon('x')}</button></div>`).join('') + '</div>' : `<div class="empty">${icon('dumbbell')}<br>No workouts logged yet.</div>`;
   const days = lastNDays(7);
   $('#chartWo').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => sum(peek(d).workouts, w => w.min)), color: 'var(--purple)' }], [], { el: 'chartWo', h: 150 });
 }
@@ -937,7 +1034,7 @@ function updateWoEstimate() {
   const min = Number($('#woMin').value) || 0;
   if (!S.profile) { $('#woEst').textContent = 'Set your weight in Profile for calorie estimates.'; return; }
   const k = exKcal({ type: $('#woType').value, intensity: $('#woInt').value, min }, S.profile.weight);
-  const ex = EXERCISES.find(e => e.id === $('#woType').value);
+  const ex = exById($('#woType').value) || EXERCISES[EXERCISES.length - 1];
   $('#woEst').innerHTML = min ? `${icon('flame', 'tiny')} ≈ <b>${r0(k)} kcal</b> extra burned · ${esc(ex.name)} · MET ${r1(ex.met * INTENSITY[$('#woInt').value])}` : `Scroll the ruler to set minutes. ${esc(ex.name)}: MET ${ex.met}.`;
 }
 
@@ -1328,6 +1425,28 @@ function markSugar(d, how) {
 const ACTIONS = {
   'meal-pick': el => { $('#mealSel').value = el.dataset.m; renderFood(); if (pending) { pending.meal = el.dataset.m; renderFoodPreview(); } },
   'wo-type': el => { $('#woType').value = el.dataset.id; renderWorkout(); },
+  'wo-pick': el => { const p = parseWoText($('#woSearch').value); chooseWo(el.dataset.id, p); },
+  'wo-find': async el => {
+    const raw = $('#woSearch').value.trim(); if (!raw) { toast('Type a workout first, e.g. pickleball or 45 min garba'); $('#woSearch').focus(); return; }
+    const p = parseWoText(raw), m = woMatches(p.q);
+    if (!(el && el.dataset.ai) && m.length && m[0].score >= 2) { chooseWo(m[0].id, p); toast(`${esc(exById(m[0].id).name)} selected`); return; }
+    if (!aiReady()) { if (m.length) { chooseWo(m[0].id, p); return; } woOffline(p.q || raw); return; }
+    $('#woFound').innerHTML = `<div class="wo-hint">${icon('sparkles')} Asking the AI about “${esc(raw)}”…</div>`;
+    try {
+      const r = await aiWorkout(raw);
+      const c = addCustomWo(r.name, r.met); save();
+      chooseWo(c.id, { min: p.min || r.minutes, intensity: p.intensity || r.intensity });
+      toast(`✨ ${esc(c.name)}: MET ${c.met}. Saved to your activities.`);
+    } catch (e) {
+      toast(`AI couldn't estimate it (${esc(e.message)}). Pick how hard it was instead.`);
+      woOffline(p.q || raw);
+    }
+  },
+  'wo-custom': el => {
+    const c = addCustomWo(el.dataset.name, Number(el.dataset.met)); save();
+    chooseWo(c.id, parseWoText($('#woSearch').value));
+    toast(`${esc(c.name)} added to your activities`);
+  },
   'wo-int': el => { $('#woInt').value = el.dataset.k; renderWorkout(); },
   'wo-min': el => setWoMin((Number($('#woMin').value) || 0) + Number(el.dataset.d), true),
   'wizard-open': () => wizardOpen(),
@@ -1422,8 +1541,8 @@ const ACTIONS = {
   'add-workout': () => {
     if (!S.profile) { toast('Set up your profile first.'); goTab('profile'); return; }
     const min = Number($('#woMin').value); if (!(min > 0)) { toast('Enter workout minutes.'); return; }
-    const type = $('#woType').value, intensity = $('#woInt').value; const ex = EXERCISES.find(e => e.id === type);
-    const w = { id: uid(), type, name: ex.name, min, intensity, note: $('#woNote').value.trim(), time: Date.now() };
+    const type = $('#woType').value, intensity = $('#woInt').value; const ex = exById(type) || EXERCISES[EXERCISES.length - 1];
+    const w = { id: uid(), type, name: ex.name, met: ex.met, min, intensity, note: $('#woNote').value.trim(), time: Date.now() };
     w.kcal = r0(exKcal(w, S.profile.weight));
     day(view).workouts.push(w); $('#woNote').value = ''; save(); renderAll();
     FX.burstFrom($('[data-action="add-workout"]'), 50);
@@ -1817,7 +1936,7 @@ function init() {
   hydrateIcons();
   $('#brandLogo').innerHTML = FX.logo('bl', 'idle'); $('#hdrLogo').innerHTML = FX.logo('hl', 'idle');
   buildFoodIndex();
-  $('#woType').innerHTML = EXERCISES.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
+  fillWoTypes();
   $('#mealSel').value = defaultMeal();
   enhanceSelects(); buildWheels(); FX.initRipples();
   // swipeable chip rows: mouse wheel scrolls sideways on laptops, and the edge fade hides at the end
@@ -1859,6 +1978,8 @@ function init() {
   });
   $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
   $('#woType').addEventListener('change', () => renderWorkout());
+  $('#woSearch').addEventListener('input', woSuggest);
+  $('#woSearch').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ACTIONS['wo-find'](); } });
   $('#medMin').addEventListener('change', () => { if (!medi.running) $('#medWatch').textContent = fmtMS(Number($('#medMin').value) * 60); });
   document.addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input[data-pick]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openPickFor(e.target); } });
   $('#dateLabel').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCalendar(); } });

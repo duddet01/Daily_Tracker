@@ -154,6 +154,11 @@
       <div class="grid g-2">
         <div class="band">
           <h3 class="band-title">Log a workout</h3>
+          <div class="wo-search">
+            <input id="woSearch" class="on-band" placeholder="Any workout, e.g. pickleball" autocomplete="off" enterkeyhint="search" aria-label="Search any workout" />
+            <button class="btn primary wo-find" data-action="wo-find" aria-label="Find this workout" title="Find (uses the AI coach for anything not in the list)"><i data-ic="sparkles"></i></button>
+          </div>
+          <div class="chips wo-found" id="woFound" aria-live="polite"></div>
           <div class="chips" id="woChips"></div>
           <label class="on-band-l">All activities<select id="woType" class="on-band" data-wheel data-title="Activity"></select></label>
           <div class="stepper">

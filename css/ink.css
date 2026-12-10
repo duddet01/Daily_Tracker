@@ -212,3 +212,17 @@ html.native .web-only, html.native .ring-vol { display: none; }
 #notifStatus .chk-log summary { cursor: pointer; font-weight: 600; color: var(--ink); padding: 4px 0; }
 #notifStatus .chk-log div { padding: 3px 0; border-bottom: 1px dashed rgba(127, 127, 127, .14); }
 #notifStatus .chk-log div span { color: var(--ink); font-weight: 500; white-space: nowrap; margin-right: 4px; }
+
+/* ---------- workouts: find any workout ---------- */
+.wo-search { display: flex; gap: 8px; align-items: center; }
+.wo-search input { flex: 1; margin-bottom: 0; min-width: 0; }
+.wo-find { width: 46px; height: 46px; padding: 0; border-radius: 14px; flex-shrink: 0; display: grid; place-items: center; }
+.wo-find .ic { width: 18px; height: 18px; margin: 0; }
+.wo-found { margin: 8px 0 4px; }
+.wo-found:empty { display: none; }
+.wo-found .chip.ai { border-style: dashed; }
+.wo-hint { width: 100%; font-size: .8rem; color: rgba(255, 255, 255, .9); margin: 2px 0 4px; display: flex; align-items: center; gap: 6px; }
+.wo-hint .ic { width: 14px; height: 14px; }
+.wo-hint.muted-on-band { color: rgba(255, 255, 255, .65); font-size: .74rem; }
+/* the minutes ruler: labels fade under the pointer, so the pointer can stay */
+.wv-ruler .wh-item span { transform-origin: 50% 0; will-change: opacity, transform; }
