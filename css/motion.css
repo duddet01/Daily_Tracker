@@ -23,7 +23,7 @@ body.scrolled .head { background: rgba(28,28,30,.72); -webkit-backdrop-filter: b
 [data-theme="light"] body.scrolled .head { background: rgba(243,241,250,.78); box-shadow: 0 8px 30px rgba(60,40,140,.08); }
 .hello-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .hdr-logo { width: 44px; height: 44px; flex-shrink: 0; display: none; }
-.hdr-logo svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 14px rgba(108,76,242,.35)); }
+.hdr-logo svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 14px rgba(226,241,99,.2)); }
 .hello h1 { transition: font-size .3s ease; background: linear-gradient(90deg, var(--purple-2), #d6cbff 60%, var(--lime)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 [data-theme="light"] .hello h1 { background: linear-gradient(90deg, var(--purple), #9b6bff 70%, #8aa000); -webkit-background-clip: text; background-clip: text; }
 .hello p { transition: opacity .25s, max-height .3s; max-height: 24px; overflow: hidden; }
@@ -157,24 +157,39 @@ body.sheet-open { overflow: hidden; }
 .splash.out { opacity: 0; visibility: hidden; }
 .splash-in { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .splash-logo { width: 132px; height: 132px; }
-.splash-logo svg { width: 100%; height: 100%; display: block; }
+.splash-logo svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 18px 40px rgba(226,241,99,.28)); }
 .splash-word { color: #fff; font-size: 1.35rem; font-weight: 500; letter-spacing: -.01em; opacity: 0; transform: translateY(10px); animation: rise .6s .55s cubic-bezier(.2,.8,.2,1) forwards; }
 .splash-word b { color: var(--lime); font-weight: 800; }
-.logo.anim .lg-ring { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1s .15s cubic-bezier(.65,0,.35,1) forwards; }
-.logo.anim .lg-dot { opacity: 0; transform-box: fill-box; transform-origin: center; animation: dotPop .5s 1.05s cubic-bezier(.2,1.6,.4,1) forwards; }
-.logo.anim .lg-letters { opacity: 0; animation: lettersIn .7s .35s cubic-bezier(.2,.8,.2,1) forwards; transform-box: fill-box; transform-origin: center; }
-.logo.anim .lg-bg { animation: bgIn .5s ease both; transform-box: fill-box; transform-origin: center; }
+
+/* logo: the tile pops in, the letters slide in, the speed lines streak out behind them,
+   the purple shadow drops into place, then a light glint crosses the tile */
+.logo .lg-tile { transform-box: fill-box; transform-origin: center; }
+.logo.anim .lg-tile { animation: lgPop .6s cubic-bezier(.2,1.35,.4,1) both; }
+.logo.anim .lg-letters { animation: lgSlide .5s .2s cubic-bezier(.2,.9,.25,1) both; }
+.logo.anim .lg-shadow { animation: lgShadow .4s .62s cubic-bezier(.2,1.5,.4,1) both; }
+.logo.anim .lg-sp { stroke-dasharray: 1; animation: lgDash .38s cubic-bezier(.2,.8,.2,1) both; }
+.logo.anim .lg-sp:nth-child(1) { animation-delay: .42s; }
+.logo.anim .lg-sp:nth-child(2) { animation-delay: .48s; }
+.logo.anim .lg-sp:nth-child(3) { animation-delay: .54s; }
+.logo.anim .lg-shine { animation: lgShine .75s .8s ease-in-out both; }
+@keyframes lgPop { from { opacity: 0; transform: scale(.55); } to { opacity: 1; transform: none; } }
+@keyframes lgSlide { from { opacity: 0; transform: translateX(-110px); } to { opacity: 1; transform: none; } }
+@keyframes lgShadow { from { opacity: 0; transform: translate(-10px, -11px); } to { opacity: 1; transform: none; } }
+@keyframes lgDash { from { stroke-dashoffset: 1; opacity: 0; } 25% { opacity: 1; } to { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes lgShine { from { transform: none; } to { transform: translateX(900px); } }
+/* small logos: a glint and a little "whoosh" of the speed lines every 7 s */
+.logo.idle .lg-shine { animation: lgShineLoop 7s 2s ease-in-out infinite; }
+.logo.idle .lg-speed { animation: lgWhoosh 7s 2s ease-in-out infinite; }
+@keyframes lgShineLoop { 0% { transform: none; } 13%, 100% { transform: translateX(900px); } }
+@keyframes lgWhoosh { 0%, 12%, 100% { transform: none; } 5% { transform: translateX(-10px); } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 @keyframes dotPop { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
-@keyframes lettersIn { from { opacity: 0; transform: translateY(26px) scale(.9); } to { opacity: 1; transform: none; } }
-@keyframes bgIn { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
-.logo.idle .lg-dot { transform-box: fill-box; transform-origin: center; animation: dotGlow 2.4s ease-in-out infinite; }
 @keyframes dotGlow { 50% { transform: scale(1.25); opacity: .85; } }
 
 /* ---------- brand in sidebar / wizard ---------- */
 .brand-logo { width: 40px; height: 40px; flex-shrink: 0; }
 .brand-logo svg { width: 100%; height: 100%; display: block; }
-.wiz-logo { width: 128px; height: 128px; margin-top: 34px; filter: drop-shadow(0 18px 36px rgba(108,76,242,.45)); }
+.wiz-logo { width: 128px; height: 128px; margin-top: 34px; filter: drop-shadow(0 18px 40px rgba(226,241,99,.3)); }
 .wiz-logo svg { width: 100%; height: 100%; display: block; }
 
 /* ---------- ripples & press ---------- */

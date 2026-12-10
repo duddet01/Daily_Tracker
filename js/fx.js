@@ -160,25 +160,26 @@ const FX = (() => {
     confetti({ x: r.left + r.width / 2, y: r.top + r.height / 2, n, spread: .8 });
   }
 
-  /* ---------- logo ---------- */
+  /* ---------- logo (lime tile, dark "DT" with a purple offset shadow and speed lines) ---------- */
+  const LG_D = 'M118 156H178A100 100 0 0 1 178 356H118Z M172 210H178A46 46 0 0 1 178 302H172Z';
+  const LG_T = 'M290 156H440V210H392V356H338V210H290Z';
   function logo(uid = 'lg', cls = '') {
     return `<svg class="logo ${cls}" viewBox="0 0 512 512" aria-label="Daily Tracker logo" role="img">
   <defs>
-    <linearGradient id="${uid}-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#33294F"/><stop offset=".55" stop-color="#1E1B29"/><stop offset="1" stop-color="#121116"/></linearGradient>
-    <radialGradient id="${uid}-glow" cx="256" cy="256" r="200" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#896CFE" stop-opacity=".42"/><stop offset="1" stop-color="#896CFE" stop-opacity="0"/></radialGradient>
-    <linearGradient id="${uid}-ring" gradientUnits="userSpaceOnUse" x1="430" y1="110" x2="90" y2="330"><stop offset="0" stop-color="#B3A0FF"/><stop offset="1" stop-color="#E2F163"/></linearGradient>
-    <filter id="${uid}-sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#6C4CF2" flood-opacity=".55"/></filter>
-    <filter id="${uid}-dg" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="9"/></filter>
+    <linearGradient id="${uid}-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2FA8C"/><stop offset=".55" stop-color="#E2F163"/><stop offset="1" stop-color="#C9DF3A"/></linearGradient>
+    <radialGradient id="${uid}-glow" cx=".25" cy=".15" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${uid}-shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".65"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="${uid}-clip"><rect width="512" height="512" rx="116"/></clipPath>
   </defs>
-  <rect class="lg-bg" width="512" height="512" rx="116" fill="url(#${uid}-bg)"/>
-  <circle cx="256" cy="256" r="200" fill="url(#${uid}-glow)"/>
-  <circle cx="256" cy="256" r="172" fill="none" stroke="#FFFFFF" stroke-opacity=".07" stroke-width="32"/>
-  <path class="lg-ring" pathLength="1" d="M256 84A172 172 0 1 1 92.4 202.8" fill="none" stroke="url(#${uid}-ring)" stroke-width="32" stroke-linecap="round"/>
-  <g class="lg-dot"><circle cx="92.4" cy="202.8" r="22" fill="#E2F163" filter="url(#${uid}-dg)" opacity=".8"/><circle cx="92.4" cy="202.8" r="13" fill="#F7FCD0"/></g>
-  <g class="lg-letters" filter="url(#${uid}-sh)"><g transform="translate(256 256) scale(.66) skewX(-12) translate(-279 -256)">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M118 156H178A100 100 0 0 1 178 356H118Z M172 210H178A46 46 0 0 1 178 302H172Z"/>
-    <path fill="#E2F163" d="M290 156H440V210H392V356H338V210H290Z"/>
-  </g></g>
+  <g class="lg-tile"><rect width="512" height="512" rx="116" fill="url(#${uid}-bg)"/><rect width="512" height="512" rx="116" fill="url(#${uid}-glow)"/></g>
+  <g clip-path="url(#${uid}-clip)"><g transform="skewX(-18)"><rect class="lg-shine" x="-220" y="0" width="130" height="512" fill="url(#${uid}-shine)"/></g></g>
+  <g transform="translate(272 256) scale(.78) skewX(-12) translate(-279 -256)">
+    <g class="lg-shadow"><g fill="#896CFE" transform="translate(10 11)"><path fill-rule="evenodd" d="${LG_D}"/><path d="${LG_T}"/></g></g>
+    <g class="lg-letters" fill="#1C1C1E"><path fill-rule="evenodd" d="${LG_D}"/><path d="${LG_T}"/></g>
+  </g>
+  <g class="lg-speed" fill="none" stroke="#896CFE" stroke-width="16" stroke-linecap="round">
+    <path class="lg-sp" pathLength="1" d="M112 222H70"/><path class="lg-sp" pathLength="1" d="M108 256H56"/><path class="lg-sp" pathLength="1" d="M104 290H76"/>
+  </g>
 </svg>`;
   }
 

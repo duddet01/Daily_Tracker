@@ -20,7 +20,7 @@ Then open http://localhost:8000. In Chrome or Edge, click the install icon in th
 
 A dark violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community. It was rebuilt from scratch in HTML/CSS, with no assets copied.
 
-- **Logo:** a DT monogram inside a progress ring, used for the app icon, splash screen and header. A lime alternative is in `icons/logo-alt-lime.svg`.
+- **Logo:** a lime tile with a bold "DT", a purple offset shadow and speed lines. It is used for the app icon, splash screen, setup screen and header. On launch the tile pops in, the letters slide in, the speed lines streak out and a glint crosses it; the small header logo glints every few seconds. The earlier progress-ring version is kept in `icons/logo-alt-ring.svg`.
 - **Scroll wheels everywhere:** 3D drum pickers like iOS for age, weight, times, medicine reminders and every dropdown. A ruler for height and workout minutes, a big-number wheel for stress, a scrolling date strip, and bottom-sheet pickers for food quantities, water amounts and steps. They work with touch, mouse wheel, mouse drag and the arrow keys, and phones that support it give a small vibration on each step.
 - **Animations:** an animated splash logo, staggered screen entrances, counting-up numbers, progress rings and bars that fill smoothly, list rows that pop in or slide away, tap ripples, a sliding tab indicator, a glass header that shrinks as you scroll, water waves and bubbles, "+250 ml" labels that float up, confetti for milestones, a medicine check that draws itself, typing dots for the coach, and slide transitions in the setup wizard.
 - **Accessibility:** if "Reduce motion" is on in your phone or computer settings, decorative animations are switched off automatically.
