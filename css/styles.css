@@ -1,13 +1,8 @@
 /* =========================================================
    Daily Tracker — visual design
    Dark violet + lime look (inspired by fitness UI kits),
-   with a light variant. Font: Poppins (OFL, self-hosted).
+   with a light variant. Fonts and backgrounds: see ink.css.
    ========================================================= */
-@font-face { font-family: 'Poppins'; font-weight: 400; font-display: swap; src: url('../fonts/poppins-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-weight: 500; font-display: swap; src: url('../fonts/poppins-latin-500-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-weight: 600; font-display: swap; src: url('../fonts/poppins-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-weight: 700; font-display: swap; src: url('../fonts/poppins-latin-700-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Poppins'; font-weight: 800; font-display: swap; src: url('../fonts/poppins-latin-800-normal.woff2') format('woff2'); }
 
 :root, [data-theme="dark"] {
   --bg: #212121;
@@ -67,7 +62,7 @@
 html, body { margin: 0; padding: 0; }
 body {
   overflow-x: hidden;
-  font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--sans, system-ui), system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }

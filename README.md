@@ -18,7 +18,9 @@ Then open http://localhost:8000. In Chrome or Edge, click the install icon in th
 
 ## Look & feel
 
-A dark violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community. It was rebuilt from scratch in HTML/CSS, with no assets copied.
+A violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Community, rebuilt from scratch in HTML/CSS with no assets copied, set on ink-in-water backgrounds. Headings and big numbers use Instrument Serif and everything else uses Instrument Sans.
+
+- **Ink backgrounds:** original artwork made for this app by `tools/ink.py`, which simulates ink sinking and swirling through water. It shows as pale smoke on black in the dark theme and black ink on paper in the light theme.
 
 ![Launch, setup and home screens](screenshots/lime-logo-in-app.png)
 
@@ -90,7 +92,9 @@ js/app.js             all logic
 manifest.webmanifest  install-as-app metadata
 sw.js                 offline cache + notification clicks
 icon.svg, icons/      app icons
-fonts/                Poppins font files
+fonts/                Instrument Sans and Instrument Serif font files
+images/               ink background masks (portrait and landscape)
+tools/ink.py          generator for the ink backgrounds
 ```
 
 To add foods permanently, add a row to `FOOD_ROWS` in `js/data.js`:
@@ -101,7 +105,7 @@ Back up your data with **Export backup** in Profile. Clearing browser data erase
 ## Credits
 
 - Icons: [Lucide](https://lucide.dev) (ISC License; see `LICENSE-lucide.txt`)
-- Font: [Poppins](https://fonts.google.com/specimen/Poppins) by Indian Type Foundry (SIL Open Font License 1.1), self-hosted in `fonts/`
+- Fonts: [Instrument Sans](https://github.com/Instrument/instrument-sans) and [Instrument Serif](https://github.com/Instrument/instrument-serif) by Instrument (SIL Open Font License 1.1), self-hosted in `fonts/`
 - Design inspiration: "Fitness App UI Kit (FitBody)" by Vectorfair on Figma Community
 
 *Not medical advice. Talk to a doctor before big diet changes or anything about medicines.*

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Daily Tracker</title>
-  <meta name="theme-color" content="#212121" />
+  <meta name="theme-color" content="#0c0c0d" />
   <meta name="description" content="Calories, workouts, water, sugar streak, medicines, sleep and mood in one place." />
   <link rel="manifest" href="manifest.webmanifest" />
   <!-- "?v=lime" makes browsers fetch the new logo instead of reusing the old one they saved -->
@@ -16,9 +16,11 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Tracker" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="preload" href="fonts/poppins-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/motion.css" />
+  <link rel="stylesheet" href="css/ink.css" />
+  <link rel="preload" href="fonts/instrument-sans-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
 </head>
 <body>
 <!-- ============ SPLASH ============ -->
@@ -61,7 +63,7 @@
       </header>
     </div>
     <div class="datebar">
-      <div class="dhead"><b id="dateLabel" data-action="open-cal" role="button" tabindex="0" title="Open calendar">Today</b><span class="dhead-r"><button class="chip lime hidden" id="todayBtn" data-action="go-today"><i data-ic="undo-2"></i>Back to today</button><button class="icon-btn sm cal-btn" data-action="open-cal" title="Open calendar" aria-label="Open calendar"><i data-ic="calendar"></i></button></span></div>
+      <div class="dhead"><b id="dateLabel" data-action="open-cal" role="button" tabindex="0" title="Open calendar">Today</b><span class="dhead-r"><button class="chip lime hidden" id="todayBtn" data-action="go-today"><i data-ic="undo-2"></i>Today</button><button class="icon-btn sm cal-btn" data-action="open-cal" title="Open calendar" aria-label="Open calendar"><i data-ic="calendar"></i></button></span></div>
       <div class="dstrip" id="dateStrip"></div>
     </div>
 

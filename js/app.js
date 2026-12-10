@@ -602,9 +602,9 @@ function renderTop() {
   $('#helloDate').textContent = lbl;
   updateTodayBtn();
   document.documentElement.dataset.theme = S.settings.theme;
-  const meta = $('meta[name="theme-color"]'); if (meta) meta.content = S.settings.theme === 'light' ? '#f3f1fa' : '#212121';
+  const meta = $('meta[name="theme-color"]'); if (meta) meta.content = S.settings.theme === 'light' ? '#f5f4f0' : '#0c0c0d';
   const nm = S.profile?.name ? S.profile.name.split(' ')[0] : '';
-  $('#helloName').textContent = nm ? `Hi, ${nm}` : 'Hi there';
+  $('#helloName').innerHTML = nm ? `Hi, <em>${esc(nm)}</em>` : 'Hi <em>there</em>';
   $('#helloSub').textContent = S.profile ? (GOAL_LINE[S.profile.goal] || GOAL_LINE.maintain) : 'Let\'s set up your profile.';
   const medDue = medSlots(today()).some(s => s.status === 'overdue' || s.status === 'due');
   for (const el of [$('#catMeds'), $('.side .nav-btn[data-tab="meds"]')]) {
@@ -754,8 +754,8 @@ function ring(eaten, budget) {
   const R = 70, C = 2 * Math.PI * R, pct = budget ? eaten / budget : 0, over = pct > 1;
   return `<svg viewBox="0 0 170 170"><circle cx="85" cy="85" r="${R}" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="14"/>
   <circle class="prog" cx="85" cy="85" r="${R}" fill="none" style="stroke:${over ? '#ff8a8a' : 'var(--lime)'}" stroke-width="14" stroke-linecap="round" data-ring="${Math.min(pct, 1)}" data-c="${C.toFixed(2)}" data-k="hero-ring" transform="rotate(-90 85 85)"/>
-  <text x="85" y="82" text-anchor="middle" fill="#fff" style="font-size:32px;font-weight:800;font-family:Poppins,sans-serif" data-num="${r0(eaten)}" data-k="hero-eaten">${r0(eaten)}</text>
-  <text x="85" y="104" text-anchor="middle" fill="rgba(255,255,255,.8)" style="font-size:11px;font-weight:500;font-family:Poppins,sans-serif">of ${r0(budget)} kcal</text></svg>`;
+  <text class="rn" x="85" y="84" text-anchor="middle" fill="#fff" style="font-size:40px;font-weight:400;font-family:var(--serif)" data-num="${r0(eaten)}" data-k="hero-eaten">${r0(eaten)}</text>
+  <text x="85" y="106" text-anchor="middle" fill="rgba(255,255,255,.8)" style="font-size:11px;font-weight:600;letter-spacing:.04em;font-family:var(--sans)">of ${r0(budget)} kcal</text></svg>`;
 }
 const barRow = (label, v, max, unit, color) => `<div class="bar-row"><span>${label}</span><div class="bar"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%;background:${color}"></i></div><span>${r0(v)} / ${r0(max)} ${unit}</span></div>`;
 const macRow = (label, v, max, unit) => `<div class="mac"><div class="t">${label}<span>${r0(v)} / ${r0(max)} ${unit}</span></div><div class="bar"><i data-w="${clamp(max ? v / max * 100 : 0, 0, 100).toFixed(1)}" data-k="mac-${label}"></i></div></div>`;

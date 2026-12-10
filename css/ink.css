@@ -1,0 +1,126 @@
+/* =========================================================
+   Daily Tracker: "ink" look
+   Ink-in-water backgrounds (original art, generated for this app)
+   and editorial type: Instrument Serif for display, Instrument Sans for everything else
+   (both SIL Open Font License, self-hosted). Loaded last, so it refines the earlier styles.
+   ========================================================= */
+@font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 700; font-stretch: 75% 100%; font-display: swap;
+  src: url('../fonts/instrument-sans-latin-variable.woff2') format('woff2-variations'), url('../fonts/instrument-sans-latin-variable.woff2') format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url('../fonts/instrument-serif-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Instrument Serif'; font-style: italic; font-weight: 400; font-display: swap; src: url('../fonts/instrument-serif-latin-400-italic.woff2') format('woff2'); }
+
+:root, [data-theme="dark"] {
+  --sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --bg: #0c0c0d;
+  --card: #18181a;
+  --card-2: #242427;
+  --surface: rgba(22, 22, 24, .84);          /* cards sitting on the ink */
+  --muted: #9e9c97;
+  --line: rgba(255, 255, 255, .07);
+  --input-bg: #242427;
+  --ink-fill: #ecebe6;                        /* colour of the ink layer */
+  --ink-alpha: .4;
+  --shadow: 0 14px 34px rgba(0, 0, 0, .38);
+  --hair: rgba(255, 255, 255, .06);
+}
+[data-theme="light"] {
+  --bg: #f5f4f0;
+  --card: #ffffff;
+  --card-2: #efeee9;
+  --surface: rgba(255, 255, 255, .84);
+  --ink: #151515;
+  --muted: #6b6963;
+  --line: rgba(20, 20, 20, .08);
+  --input-bg: #f0efea;
+  --purple-soft: rgba(123, 92, 245, .1);
+  --ink-fill: #0e0e0e;
+  --ink-alpha: .86;
+  --shadow: 0 1px 2px rgba(20, 20, 20, .04), 0 12px 30px rgba(20, 20, 20, .06);
+  --hair: rgba(20, 20, 20, .06);
+}
+html { font-synthesis: none; }
+body { font-family: var(--sans); font-size: 14.5px; letter-spacing: .002em; font-optical-sizing: auto; }
+button, input, select, textarea { font-family: inherit; }
+
+/* ---------- the ink ---------- */
+body::before {
+  inset: 0; transform: none; background: var(--ink-fill); opacity: var(--ink-alpha);
+  -webkit-mask: url('../images/ink-portrait.webp') right top / cover no-repeat;
+          mask: url('../images/ink-portrait.webp') right top / cover no-repeat;
+  transform-origin: 100% 0; animation: inkDrift 48s ease-in-out infinite alternate;
+}
+@media (min-aspect-ratio: 4/5) {
+  body::before { -webkit-mask-image: url('../images/ink-landscape.webp'); mask-image: url('../images/ink-landscape.webp'); }
+}
+@keyframes inkDrift { to { transform: scale(1.05) translate(-.6%, .8%); } }
+[data-theme="light"] body::before { background: var(--ink-fill); }
+body::after { display: none; }
+/* splash and setup screens get their own ink */
+.splash, .wizard { background: var(--bg); isolation: isolate; }
+.splash::before, .wizard::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--ink-fill); opacity: var(--ink-alpha);
+  -webkit-mask: url('../images/ink-portrait.webp') right top / cover no-repeat; mask: url('../images/ink-portrait.webp') right top / cover no-repeat;
+}
+@media (min-aspect-ratio: 4/5) { .splash::before, .wizard::before { -webkit-mask-image: url('../images/ink-landscape.webp'); mask-image: url('../images/ink-landscape.webp'); } }
+.splash { background: var(--bg); }
+
+/* cards are slightly see-through so the ink shows faintly behind them */
+.card, .mini, .sstat, .cats, .quote-card, .coach, .preview { background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1px var(--hair); border: 0; }
+.dstrip .day:not(.on):not(.today) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--hair); }
+
+/* sticky header */
+body.scrolled .head { background: rgba(12, 12, 13, .74); }
+[data-theme="light"] body.scrolled .head { background: rgba(245, 244, 240, .82); box-shadow: 0 8px 30px rgba(20, 20, 20, .06); }
+
+/* ---------- type ---------- */
+.serif, .hello h1, h3, .sec h2, .band-title, .wiz-title, .alarm-card h3, .cal-title, .splash-word, .brand > span:last-child { font-family: var(--serif); font-weight: 400; letter-spacing: 0; }
+.hello h1 { font-size: 2.15rem; line-height: 1.05; color: var(--ink); background: none; -webkit-background-clip: border-box; background-clip: border-box; }
+.hello h1 em { font-style: italic; color: var(--lime); }
+[data-theme="light"] .hello h1 { color: var(--ink); background: none; }
+[data-theme="light"] .hello h1 em { color: var(--purple); }
+body.scrolled .hello h1 { font-size: 1.55rem; }
+.hello p { font-size: .84rem; letter-spacing: .01em; }
+h3 { font-size: 1.32rem; line-height: 1.15; margin-bottom: 12px; }
+h3 .h-ic, h3 .ic { width: 18px; height: 18px; }
+.sec h2 { font-size: 1.45rem; }
+.band-title { font-size: 1.6rem; line-height: 1.1; }
+.wiz-title { font-size: 2.2rem; line-height: 1.1; }
+.alarm-card h3 { font-size: 1.9rem; font-weight: 400; }
+.cal-title { font-size: 1.45rem; font-weight: 400; }
+.sheet-head b { font-weight: 600; letter-spacing: .01em; }
+.brand > span:last-child { font-size: 1.45rem; }
+.brand b { font-weight: 400; font-style: italic; }
+.splash-word { font-size: 2.1rem; font-weight: 400; }
+.splash-word b { font-weight: 400; font-style: italic; }
+
+/* numbers: big figures in the serif, at weight 400 */
+.hstat .v, .mini .v, .sstat .v, .num .v, .stopwatch, .streak .n, .big-num span, .big-num input, .wiz-big, .bottle-text, .on-band-big, .st-in, .dstrip .day b, .hero-ring text.rn {
+  font-family: var(--serif); font-weight: 400; letter-spacing: 0; font-variant-numeric: lining-nums;
+}
+.hstat .v { font-size: 1.75rem; line-height: 1; }
+.mini .v { font-size: 1.4rem; }
+.sstat .v, .num .v { font-size: 1.5rem; }
+.stopwatch { font-size: 3.4rem; }
+.streak .n { font-size: 3.8rem; }
+.big-num span { font-size: 3.2rem; }
+.bottle-text { font-size: 1.45rem; }
+.st-in { font-size: 2.1rem; }
+.wiz-typed > .sheet-type .st-in { font-size: 2.8rem; }
+.dstrip .day b { font-size: 1.45rem; line-height: 1; }
+.dstrip .day small { font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: .62rem; }
+
+/* labels and buttons: crisp, slightly tracked */
+.btn, .chip, .pick, .tone, .nav-btn span, .sheet-link { font-weight: 600; letter-spacing: .01em; }
+label, .muted.small, .small { letter-spacing: .005em; }
+
+/* fewer glows */
+.hero-ring circle.prog { filter: none; }
+.wiz-logo, .splash-logo svg { filter: drop-shadow(0 16px 34px rgba(0, 0, 0, .35)); }
+[data-theme="light"] .wiz-logo, [data-theme="light"] .splash-logo svg { filter: drop-shadow(0 16px 30px rgba(20, 20, 20, .16)); }
+
+/* setup screen: Back / Skip stay readable on top of the ink */
+.wiz-top .wiz-back { background: var(--surface); padding: 7px 15px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--hair); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+[data-theme="light"] { --ink-alpha: .8; }
+.dhead #dateLabel { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#todayBtn { white-space: nowrap; }
