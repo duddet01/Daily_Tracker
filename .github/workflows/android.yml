@@ -1,4 +1,5 @@
-# Builds the Android app (native/) on every push and publishes the APK as a GitHub release.
+# Builds the Android app (native/) on every push, checks on an Android emulator that reminders really
+# ring (app open, app killed, the Taken button), then publishes the APK as a GitHub release.
 # Download on the phone: https://github.com/duddet01/Daily_Tracker/releases/latest
 name: Android app
 
@@ -47,7 +48,7 @@ jobs:
           cd android
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace 2>&1 | tee ../build.log
+          ./gradlew assembleRelease assembleDebug -PversionCode=${{ github.run_number }} --no-daemon --stacktrace 2>&1 | tee ../build.log
 
       - name: Show what went wrong
         if: failure()
@@ -65,7 +66,56 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: DailyTracker-apk
-          path: native/DailyTracker.apk
+          path: |
+            native/DailyTracker.apk
+            native/android/app/build/outputs/apk/debug/app-debug.apk
+
+  device-test:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: DailyTracker-apk
+          path: apk
+
+      - name: Enable the emulator's hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - run: pip install websocket-client
+
+      - name: Ring reminders on an Android 14 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: |
+            adb install -r -g "$(find apk -name app-debug.apk | head -1)"
+            python3 native/tools/device_test.py
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-test
+          path: device-test
+
+  release:
+    needs: [apk, device-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DailyTracker-apk
+          path: apk
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
@@ -73,8 +123,8 @@ jobs:
           tag_name: android-${{ github.run_number }}
           name: Daily Tracker for Android (build ${{ github.run_number }})
           make_latest: true
-          files: native/DailyTracker.apk
+          files: apk/DailyTracker.apk
           body: |
             Install on your Android phone: download **DailyTracker.apk** below, open it, and allow your browser to install apps if asked.
             Installing a newer build over an older one keeps your data.
-            Built from ${{ github.sha }}.
+            Built from ${{ github.sha }}. Reminders were checked on an Android 14 emulator before release.

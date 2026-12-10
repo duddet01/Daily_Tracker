@@ -242,7 +242,7 @@
           <div id="medToday"></div>
         </div>
         <div class="band">
-          <h3 class="band-title">Add a medicine or supplement</h3>
+          <h3 class="band-title" id="medFormTitle">Add a medicine or supplement</h3>
           <input id="medName" class="on-band" placeholder="Name, e.g. Vitamin D3" />
           <input id="medDose" class="on-band" placeholder="Dose, e.g. 1 tablet, 500 mg" />
           <input type="hidden" id="medTimes" value="" />
@@ -250,7 +250,7 @@
           <input id="medNote" class="on-band" placeholder="Instructions, e.g. after food" />
           <div class="row between">
             <label class="toggle on-band-t"><input type="checkbox" id="remMeds" /> Reminders on</label>
-            <button class="btn primary" data-action="add-med"><i data-ic="plus"></i> Add</button>
+            <div class="row nogap"><button class="btn hidden" id="medCancel" data-action="med-edit-cancel">Cancel</button><button class="btn primary" id="medSave" data-action="add-med"><i data-ic="plus"></i> Add</button></div>
           </div>
         </div>
       </div>
@@ -422,7 +422,7 @@
           <div class="row wrap">
             <button class="btn" data-action="enable-notif"><i data-ic="bell"></i> Allow notifications</button>
           </div>
-          <p class="muted small" id="notifStatus"></p>
+          <div class="muted small" id="notifStatus"></div>
           <div class="ring-box">
             <label class="toggle"><input type="checkbox" id="remSound" /> <i data-ic="bell-ring"></i> Ring when a reminder goes off</label>
             <div id="ringOpts">
@@ -435,8 +435,8 @@
               <button class="btn" data-action="ring-test"><i data-ic="bell-ring"></i> Test a reminder</button>
             </div>
           </div>
-          <p class="muted small web-only">Reminders ring while the app is open. Your own sound is kept on this phone only and is not part of the backup file.</p>
-          <p class="muted small native-only">Reminders ring even when the app is closed or the phone is locked, at your phone's alarm volume. If they arrive late, set Daily Tracker's battery use to "Unrestricted" in your phone's app settings.</p>
+          <p class="muted small web-only">A website can only ring while it is open on screen: once the phone locks or you switch apps, the browser pauses it. For reminders that ring with the phone locked, use the Android app. Your own sound is kept on this device only and is not part of the backup file.</p>
+          <p class="muted small native-only">Reminders ring like an alarm clock, even when the app is closed, the phone is locked or on silent. They play at your phone's <b>alarm</b> volume.</p>
           <div class="row wrap">
             <button class="btn" data-action="export"><i data-ic="download"></i> Export backup</button>
             <label class="btn"><i data-ic="upload"></i> Import backup<input type="file" id="importFile" accept="application/json" hidden /></label>
@@ -470,6 +470,7 @@
     <h3 id="alarmTitle"></h3>
     <p id="alarmBody"></p>
     <div class="alarm-more" id="alarmMore"></div>
+    <button class="alarm-tap hidden" id="alarmTap" type="button">Tap here to hear the sound</button>
     <div class="alarm-acts" id="alarmActs"></div>
   </div>
 </div>

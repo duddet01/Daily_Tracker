@@ -381,8 +381,9 @@ const ALARM_IC = { meds: 'pill', water: 'droplet', mind: 'moon' };
 function startRing() {
   const r = S.settings.ring;
   const tone = r.tone === 'custom' && !r.file ? 'chime' : r.tone;
-  $('#alarm').classList.add('ringing');
-  Ring.play({ tone, volume: r.volume / 100, keep: r.keep, vibrate: r.vibrate, onStop: () => $('#alarm').classList.remove('ringing') });
+  $('#alarm').classList.add('ringing'); $('#alarmTap').classList.add('hidden');
+  Ring.play({ tone, volume: r.volume / 100, keep: r.keep, vibrate: r.vibrate, onStop: () => $('#alarm').classList.remove('ringing') })
+    .then(ok => { if (!ok && !$('#alarm').classList.contains('hidden')) $('#alarmTap').classList.remove('hidden'); });   // the browser blocked sound until a tap
 }
 function showAlarm(a) {
   a.title = a.title.replace(/^\p{Extended_Pictographic}️?\s*/u, '');
@@ -922,6 +923,14 @@ function renderWater() {
 
 /* ---- meds ---- */
 let justTaken = null;
+let medEditId = null;
+function medEditDone() {
+  medEditId = null;
+  ['medName', 'medDose', 'medTimes', 'medNote'].forEach(id => { $('#' + id).value = ''; });
+  $('#medFormTitle').textContent = 'Add a medicine or supplement'; $('#medSave').innerHTML = `${icon('plus')} Add`; $('#medCancel').classList.add('hidden');
+  $('#medFormTitle').closest('.band').classList.remove('editing');
+  renderMedTimes();
+}
 function renderMedTimes() {
   const times = $('#medTimes').value.split(',').map(s => s.trim()).filter(Boolean);
   $('#medTimeChips').innerHTML = times.map(tm => `<button class="chip on" data-action="med-time-del" data-t="${tm}" title="Remove">${icon('alarm-clock')} ${tm} ${icon('x')}</button>`).join('') +
@@ -933,7 +942,7 @@ function renderMeds() {
     ${s.taken ? `<button class="btn sm act done" data-action="med-untake" data-key="${s.key}">Undo</button>` : `<button class="btn sm primary act" data-action="med-take" data-key="${s.key}">${icon('check')} Take</button>`}</div>`).join('') + '</div>' : `<div class="empty">${icon('pill')}<br>No medicines scheduled. Add one to get reminders.</div>`;
   justTaken = null;
   $('#medList').innerHTML = S.meds.length ? '<div class="rows">' + S.meds.map(m => `<div class="prow" data-row="ml-${m.id}"><div class="pi ${m.paused ? '' : 'lime'}">${icon('alarm-clock')}</div><div class="pm"><div class="pt">${esc(m.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(m.dose || '')}</span></div><div class="ps">${m.times.join(', ')}${m.note ? ' · ' + esc(m.note) : ''}${m.paused ? ' · paused' : ''}</div></div>
-    <button class="btn sm act done" data-action="med-pause" data-id="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button><button class="x" data-action="med-del" data-id="${m.id}">${icon('trash-2')}</button></div>`).join('') + '</div>' : '<div class="empty">Your medicines and supplements will appear here.</div>';
+    <button class="x" data-action="med-edit" data-id="${m.id}" title="Edit" aria-label="Edit ${esc(m.name)}">${icon('pencil-line')}</button><button class="btn sm act done" data-action="med-pause" data-id="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button><button class="x" data-action="med-del" data-id="${m.id}">${icon('trash-2')}</button></div>`).join('') + '</div>' : '<div class="empty">Your medicines and supplements will appear here.</div>';
   const a = adherence();
   $('#medAdherence').textContent = a ? `${a.pct}% taken · 7 days` : '';
   $('#remMeds').checked = S.settings.remMeds;
@@ -1177,20 +1186,30 @@ async function chatSend(q) {
 }
 
 /* ---- profile ---- */
+let pfDirty = false, aiDirty = false;   // unsaved edits in the profile or AI forms survive re-renders (keyboard, app switch)
 const PF = { pName: 'name', pGender: 'gender', pAge: 'age', pHeight: 'height', pWeight: 'weight', pTarget: 'target', pActivity: 'activity', pGoal: 'goal', pPace: 'pace', pWake: 'wake', pBed: 'bed', pSleepGoal: 'sleepGoal', pDiet: 'diet' };
 function renderProfile() {
   const p = S.profile || {};
-  for (const [id, k] of Object.entries(PF)) if (p[k] != null && document.activeElement !== $('#' + id)) $('#' + id).value = p[k];
+  if (!pfDirty) for (const [id, k] of Object.entries(PF)) if (p[k] != null && document.activeElement !== $('#' + id)) $('#' + id).value = p[k];
   const a = S.settings.ai;
-  $('#aiProvider').value = a.provider; $('#aiKey').value = a.key; $('#aiModel').value = a.model; $('#aiBase').value = a.base;
+  if (!aiDirty) { $('#aiProvider').value = a.provider; $('#aiKey').value = a.key; $('#aiModel').value = a.model; $('#aiBase').value = a.base; }
   aiFieldHints();
   $('#remSound').checked = S.settings.sound;
   renderRing();
   if (Native.on) Native.status().then(st => {
     if (!st) return;
-    const ok = st.display === 'granted', exact = st.exact !== 'denied';
-    $('#notifStatus').innerHTML = (ok ? 'Notifications are on. Reminders ring even when the app is closed.' : 'Notifications are off. Tap "Allow notifications" so reminders can ring.')
-      + (exact ? '' : ' Exact timing is off, so reminders may be a few minutes late. <button class="link" data-action="exact-alarms">Turn on exact timing</button>');
+    // phones that close apps in the background unless you allow it
+    const strict = /xiaomi|redmi|poco|oppo|realme|vivo|iqoo|oneplus|huawei|honor|meizu|asus|tecno|infinix|itel|lenovo|motorola|samsung/i.test(st.maker || '');
+    const row = (ok, text, fix) => `<div class="chk ${ok ? 'ok' : 'bad'}">${icon(ok ? 'circle-check-big' : 'info')}<span>${text}</span>${!ok && fix ? fix : ''}</div>`;
+    const btn = (label, action, which) => `<button class="link" data-action="${action}"${which ? ` data-which="${which}"` : ''}>${label}</button>`;
+    const vol = st.alarmMax ? Math.round(st.alarmVolume / st.alarmMax * 100) : null;
+    $('#notifStatus').innerHTML = `<div class="chk-title">Reminder check</div>`
+      + row(st.notifications && st.channel, st.notifications && st.channel ? 'Notifications are on' : 'Notifications are off, so you won\'t see reminders', st.notifications ? btn('Turn on', 'open-settings', 'notifications') : btn('Allow', 'enable-notif'))
+      + row(st.exact, st.exact ? 'Rings on the exact minute' : 'Exact timing is off: reminders may be late and quieter', btn('Turn on', 'open-settings', 'exact'))
+      + row(st.battery, st.battery ? 'Battery saving won\'t stop reminders' : 'Battery saving can delay or silence reminders', btn('Allow', 'open-settings', 'battery'))
+      + (vol == null ? '' : row(vol > 0, vol > 0 ? `Alarm volume ${vol}%` : 'Alarm volume is off, so reminders will be silent', ''))
+      + (strict ? `<div class="chk tip">${icon('info')}<span>On ${esc(st.maker)} phones, also open ${btn('App settings', 'open-settings', 'app')} and turn on <b>Autostart</b> (if you see it), and set battery use to <b>No restrictions</b>.</span></div>` : '')
+      + `<div class="chk-foot">${st.scheduled} reminder${st.scheduled === 1 ? '' : 's'} set for the coming days.</div>`;
   });
   else $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
   if (!S.profile) { $('#profileNumbers').innerHTML = `<p class="band-sub">Fill in your details to see BMI, BMR, maintenance calories and targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Guided setup</button>`; $('#chartWeight').innerHTML = ''; return; }
@@ -1389,10 +1408,30 @@ const ACTIONS = {
     const name = $('#medName').value.trim();
     const times = $('#medTimes').value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^(\d{1,2})(?::|\.)?(\d{2})?\s*(am|pm)?$/i); if (!m) return null; let h = Number(m[1]); const mi = Number(m[2] || 0); if (m[3]) { const pm = m[3].toLowerCase() === 'pm'; if (h === 12) h = pm ? 12 : 0; else if (pm) h += 12; } return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : null; });
     if (!name || !times.length || times.includes(null)) { toast('Add a name and at least one reminder time.'); return; }
-    S.meds.push({ id: uid(), name, dose: $('#medDose').value.trim(), times: [...new Set(times)].sort(), note: $('#medNote').value.trim(), created: today() });
+    const newTimes = [...new Set(times)].sort();
+    const editing = medEditId && S.meds.find(m => m.id === medEditId);
+    if (editing) {
+      // a dose already ticked off today stays ticked when its time moves
+      const gone = editing.times.filter(t => !newTimes.includes(t)), added = newTimes.filter(t => !editing.times.includes(t));
+      const d = peek(today());
+      gone.forEach((t, i) => { const was = d.meds[`${editing.id}@${t}`]; if (was && added[i]) { delete d.meds[`${editing.id}@${t}`]; d.meds[`${editing.id}@${added[i]}`] = was; } });
+      Object.assign(editing, { name, dose: $('#medDose').value.trim(), times: newTimes, note: $('#medNote').value.trim() });
+      medEditDone(); save(); renderAll(); toast(`💊 ${esc(name)} updated`);
+      return;
+    }
+    S.meds.push({ id: uid(), name, dose: $('#medDose').value.trim(), times: newTimes, note: $('#medNote').value.trim(), created: today() });
     ['medName', 'medDose', 'medTimes', 'medNote'].forEach(id => { $('#' + id).value = ''; }); save(); renderAll(); toast(`💊 ${esc(name)} added`);
     askNotifOnce();
   },
+  'med-edit': el => {
+    const m = S.meds.find(x => x.id === el.dataset.id); if (!m) return;
+    medEditId = m.id;
+    $('#medName').value = m.name; $('#medDose').value = m.dose || ''; $('#medNote').value = m.note || ''; $('#medTimes').value = m.times.join(',');
+    $('#medFormTitle').textContent = `Edit ${m.name}`; $('#medSave').innerHTML = `${icon('check')} Save changes`; $('#medCancel').classList.remove('hidden');
+    renderMedTimes();
+    const band = $('#medFormTitle').closest('.band'); band.classList.add('editing'); band.scrollIntoView({ behavior: FX.reduced() ? 'auto' : 'smooth', block: 'center' });
+  },
+  'med-edit-cancel': () => medEditDone(),
   'med-take': el => {
     justTaken = el.dataset.key; day(view).meds[el.dataset.key] = Date.now(); save(); renderAll(); FX.buzz(12);
     const all = medSlots(view); if (all.length > 1 && all.every(x => x.taken)) { FX.confetti({ n: 90 }); toast('All of today\'s doses taken. 💪'); }
@@ -1404,7 +1443,7 @@ const ACTIONS = {
   'med-time-del': el => { $('#medTimes').value = $('#medTimes').value.split(',').map(x => x.trim()).filter(x => x && x !== el.dataset.t).join(','); renderMedTimes(); },
   'med-untake': el => { delete day(view).meds[el.dataset.key]; save(); renderAll(); },
   'med-pause': el => { const m = S.meds.find(x => x.id === el.dataset.id); if (m) { m.paused = !m.paused; save(); renderAll(); } },
-  'med-del': el => { const m = S.meds.find(x => x.id === el.dataset.id); if (!m) return; const row = el.closest('.prow'); confirmBox(`Delete <b>${esc(m.name)}</b> from your list?`, 'Delete', () => FX.leave(row, () => { S.meds = S.meds.filter(x => x.id !== m.id); save(); renderAll(); })); },
+  'med-del': el => { const m = S.meds.find(x => x.id === el.dataset.id); if (!m) return; const row = el.closest('.prow'); confirmBox(`Delete <b>${esc(m.name)}</b> from your list?`, 'Delete', () => FX.leave(row, () => { S.meds = S.meds.filter(x => x.id !== m.id); if (medEditId === m.id) medEditDone(); save(); renderAll(); })); },
 
   // sleep
   'sleep-toggle': () => {
@@ -1458,7 +1497,7 @@ const ACTIONS = {
     const first = !S.profile;
     S.profile = p; if (S.days[today()]) { /* keep */ }
     if (!day(today()).weight) day(today()).weight = p.weight;
-    save(); renderAll(); toast('✅ Profile saved. Targets updated.');
+    pfDirty = false; save(); renderAll(); toast('✅ Profile saved. Targets updated.');
     if (first) goTab('dashboard');
   },
   'log-weight': () => {
@@ -1467,7 +1506,7 @@ const ACTIONS = {
   },
   'save-ai': () => {
     S.settings.ai = { provider: $('#aiProvider').value, key: $('#aiKey').value.trim(), model: $('#aiModel').value.trim(), base: $('#aiBase').value.trim() };
-    save(); renderAll(); $('#aiStatus').textContent = aiReady() ? '✅ Saved. Try "Test connection".' : (S.settings.ai.provider === 'none' ? 'Using the offline coach.' : '⚠ Missing API key or base URL.');
+    aiDirty = false; save(); renderAll(); $('#aiStatus').textContent = aiReady() ? '✅ Saved. Try "Test connection".' : (S.settings.ai.provider === 'none' ? 'Using the offline coach.' : '⚠ Missing API key or base URL.');
   },
   'test-ai': async () => {
     ACTIONS['save-ai']();
@@ -1494,7 +1533,7 @@ const ACTIONS = {
     const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daily-tracker-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
-  'exact-alarms': async () => { await Native.openExactSettings().catch(() => {}); renderProfile(); Native.plan(); },
+  'open-settings': async el => { await Native.openSettings(el.dataset.which); },
   'reset': () => confirmBox('Delete <b>all</b> your data from this browser? This can\'t be undone. Export a backup first if you might need it.', 'Delete everything', () => { localStorage.removeItem(KEY); S = DEFAULT(); buildFoodIndex(); view = today(); renderAll(); goTab('profile'); }),
 };
 let askedNotif = false;
@@ -1765,7 +1804,17 @@ function init() {
     if (e.target.dataset.wk) { const sp = $(`#wizInner [data-wv="${k}"]`); if (sp) sp.textContent = e.target.value; }
   });
   $('#aiFoodToggle').addEventListener('change', e => { S.settings.aiFood = e.target.checked; save(); });
-  $('#aiProvider').addEventListener('change', aiFieldHints);
+  $('#aiProvider').addEventListener('change', () => {
+    aiDirty = true;
+    // a different provider needs its own model and address: clear the old ones instead of carrying them over
+    const pv = $('#aiProvider').value, a = S.settings.ai;
+    if (pv !== a.provider) { $('#aiModel').value = ''; $('#aiBase').value = ''; $('#aiModelList').innerHTML = ''; $('#aiKey').value = ''; }
+    else { $('#aiModel').value = a.model; $('#aiBase').value = a.base; $('#aiKey').value = a.key; }
+    $('#aiStatus').textContent = pv === 'none' ? '' : 'Not saved yet. Fill in the fields, then tap Save.';
+    aiFieldHints();
+  });
+  ['aiKey', 'aiModel', 'aiBase'].forEach(id => $('#' + id).addEventListener('input', () => { aiDirty = true; }));
+  Object.keys(PF).forEach(id => { const el = $('#' + id); el.addEventListener('input', () => { pfDirty = true; }); el.addEventListener('change', () => { pfDirty = true; }); });
   $('#remWater').addEventListener('change', e => { S.settings.remWater = e.target.checked; S.settings.lastWaterRem = Date.now(); save(); if (e.target.checked) { toast(`💧 Water reminders every ${S.settings.remWaterEvery} min`); askNotifOnce(); } });
   $('#remWaterEvery').addEventListener('change', e => { S.settings.remWaterEvery = Number(e.target.value); save(); });
   $('#remMeds').addEventListener('change', e => { S.settings.remMeds = e.target.checked; save(); });
@@ -1796,10 +1845,12 @@ function init() {
   FX.splash();
   Native.init();
   setTimeout(() => { if ($('#wizard').classList.contains('hidden')) goTab(currentTab); }, FX.reduced() ? 0 : 1250);
-  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { renderAll(); moveNav(); Wheel.refreshAll(); }, 200); });
+  let rz, lastW = window.innerWidth;
+  window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { moveNav(); if (window.innerWidth === lastW) return; lastW = window.innerWidth; renderAll(); Wheel.refreshAll(); }, 200); });
   setInterval(tick, 1000);
   setInterval(checkReminders, 30000); setTimeout(checkReminders, 3000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { renderAll(); checkReminders(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { Ring.unlock(); renderAll(); checkReminders(); } });
+  $('#alarmTap').addEventListener('click', () => { Ring.unlock(); startRing(); });
   if (!Native.on && 'serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => { });
 }
 document.addEventListener('DOMContentLoaded', init);

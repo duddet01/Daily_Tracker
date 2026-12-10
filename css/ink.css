@@ -141,3 +141,56 @@ html.native .web-only, html.native .ring-vol { display: none; }
   .sheet-panel { padding-bottom: calc(18px + var(--sab)); }
   .main { padding-bottom: calc(96px + var(--sab)); }
 }
+
+/* ---------- medicine editing ---------- */
+.prow .x[data-action="med-edit"]:hover { background: rgba(226, 241, 99, .28); color: inherit; }
+.band.editing { box-shadow: inset 0 0 0 2px var(--lime); }
+
+/* ---------- toasts: liquid glass ---------- */
+.toast {
+  color: #fff; font-weight: 500; border-radius: 22px; padding: 12px 14px 13px 16px;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, .17) 0%, rgba(255, 255, 255, .05) 45%, rgba(255, 255, 255, .09) 100%),
+    rgba(24, 24, 27, .38);
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, .2);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .38), inset 0 -1px 0 rgba(255, 255, 255, .08);
+}
+/* the soft glare across the top edge */
+.toast::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(120% 70% at 18% -10%, rgba(255, 255, 255, .28), transparent 55%);
+}
+.toast > * { position: relative; }
+.toast::after { height: 2px; left: 16px; width: calc(100% - 32px); bottom: 5px; border-radius: 2px; background: rgba(226, 241, 99, .75); }
+.toast button { background: rgba(226, 241, 99, .92); color: #151515; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+[data-theme="light"] .toast {
+  color: #151515;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, .4) 50%, rgba(255, 255, 255, .6) 100%),
+    rgba(245, 244, 240, .3);
+  border-color: rgba(255, 255, 255, .8);
+  box-shadow: 0 16px 36px rgba(20, 20, 20, .14), inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(0, 0, 0, .04);
+}
+[data-theme="light"] .toast::after { background: rgba(137, 108, 254, .7); }
+[data-theme="light"] .toast button { background: #151515; color: #E2F163; box-shadow: none; }
+/* without blur support, fall back to a solid-enough tint so the text stays readable */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .toast { background: rgba(28, 28, 31, .92); }
+  [data-theme="light"] .toast { background: rgba(255, 255, 255, .94); }
+}
+.alarm-tap { margin: 4px auto 10px; display: block; border: 1px dashed rgba(226, 241, 99, .6); background: rgba(226, 241, 99, .1); color: inherit; font: inherit; font-size: .82rem; font-weight: 600; padding: 8px 14px; border-radius: 99px; cursor: pointer; }
+.alarm-tap.hidden { display: none; }
+
+/* ---------- Android: reminder check ---------- */
+#notifStatus .chk-title { font-weight: 600; color: var(--ink); margin: 6px 0 4px; }
+#notifStatus .chk { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, .14); }
+#notifStatus .chk .ic { width: 16px; height: 16px; flex-shrink: 0; }
+#notifStatus .chk span { flex: 1; }
+#notifStatus .chk.ok .ic { color: var(--lime); }
+[data-theme="light"] #notifStatus .chk.ok .ic { color: #5a8a00; }
+#notifStatus .chk.bad { color: var(--ink); }
+#notifStatus .chk.bad .ic { color: #ff9f5a; }
+#notifStatus .chk.tip { border-bottom: 0; align-items: flex-start; }
+#notifStatus .chk-foot { margin-top: 6px; }
+#notifStatus .link { white-space: nowrap; }

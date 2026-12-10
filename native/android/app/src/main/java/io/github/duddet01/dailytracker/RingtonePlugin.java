@@ -4,14 +4,17 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.ContentResolver;
-import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Environment;
-import android.provider.MediaStore;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Base64;
+
+import androidx.core.app.NotificationManagerCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -20,11 +23,25 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-import java.io.OutputStream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
 import java.util.List;
 
 /**
- * Ringtone channels for Daily Tracker reminders.
+ * Daily Tracker's own Android code, reached from the app as the "Ringtone" plugin.
+ *
+ * Reminders: setAlarms hands Android the reminders of the coming days; AlarmReceiver and RingService
+ * ring them like an alarm clock, even with the app closed. Answers given from a notification wait in
+ * a queue (takeActions) and are announced with the "actions" event; a reminder that starts ringing
+ * while the app is open is announced with the "ring" event.
+ *
+ * Older builds used one notification channel per ringtone; those channel methods remain so the app
+ * can clean them up.
+ *
+ * (The notes below describe those older ringtone channels.)
  *
  * On Android 8+ the sound of a notification belongs to its "channel", and a channel's sound can't be
  * changed after it is created. So each ringtone setting gets its own channel, and the app deletes the
@@ -35,6 +52,145 @@ import java.util.List;
  */
 @CapacitorPlugin(name = "Ringtone")
 public class RingtonePlugin extends Plugin {
+
+    private static RingtonePlugin instance;
+
+    @Override
+    public void load() {
+        instance = this;
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (instance == this) instance = null;
+    }
+
+    /** A reminder started ringing (the app shows its pop-up if it is open). */
+    static void emitRing(JSONObject alarm) {
+        RingtonePlugin p = instance;
+        if (p == null) return;
+        try {
+            p.notifyListeners("ring", new JSObject(alarm.toString()));
+        } catch (Exception ignored) {
+            // the app isn't listening yet
+        }
+    }
+
+    /** New answers from the notification buttons are waiting in takeActions. */
+    static void emitActions() {
+        RingtonePlugin p = instance;
+        if (p != null) p.notifyListeners("actions", new JSObject());
+    }
+
+    /* ---------- reminders ---------- */
+
+    /** { alarms: [...], ring: { sound, raw?, uri?, seconds, vibrate } } replaces every scheduled reminder */
+    @PluginMethod
+    public void setAlarms(PluginCall call) {
+        try {
+            JSObject ring = call.getObject("ring", new JSObject());
+            AlarmStore.setRing(getContext(), ring);
+            JSArray list = call.getArray("alarms", new JSArray());
+            AlarmStore.replaceAll(getContext(), new JSONArray(list.toString()));
+            JSObject r = new JSObject();
+            r.put("count", AlarmStore.alarms(getContext()).length());
+            r.put("exact", AlarmStore.canExact(getContext()));
+            call.resolve(r);
+        } catch (Exception e) {
+            call.reject("Could not set the reminders: " + e.getMessage());
+        }
+    }
+
+    /** { alarm, ring? } adds one reminder (the test, or a snooze) */
+    @PluginMethod
+    public void addAlarm(PluginCall call) {
+        try {
+            JSObject ring = call.getObject("ring", null);
+            if (ring != null) AlarmStore.setRing(getContext(), ring);
+            AlarmStore.add(getContext(), new JSONObject(call.getObject("alarm").toString()));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not set the reminder: " + e.getMessage());
+        }
+    }
+
+    /** { id (-1 = whatever is ringing), remove } */
+    @PluginMethod
+    public void stopRing(PluginCall call) {
+        int id = call.getInt("id", -1);
+        boolean remove = Boolean.TRUE.equals(call.getBoolean("remove", true));
+        getActivity().runOnUiThread(() -> {
+            RingService.stopRinging(getContext(), id, remove);
+            call.resolve();
+        });
+    }
+
+    /** resolves { actions: [...] } and empties the queue */
+    @PluginMethod
+    public void takeActions(PluginCall call) {
+        JSObject r = new JSObject();
+        try {
+            r.put("actions", new JSArray(AlarmStore.takeActions(getContext()).toString()));
+        } catch (Exception e) {
+            r.put("actions", new JSArray());
+        }
+        call.resolve(r);
+    }
+
+    /** Everything that decides whether reminders can ring, for the app's "Reminder check". */
+    @PluginMethod
+    public void status(PluginCall call) {
+        Context c = getContext();
+        JSObject r = new JSObject();
+        r.put("notifications", NotificationManagerCompat.from(c).areNotificationsEnabled());
+        r.put("exact", AlarmStore.canExact(c));
+        PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+        r.put("battery", Build.VERSION.SDK_INT < Build.VERSION_CODES.M || (pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName())));
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am != null) {
+            r.put("alarmVolume", am.getStreamVolume(AudioManager.STREAM_ALARM));
+            r.put("alarmMax", am.getStreamMaxVolume(AudioManager.STREAM_ALARM));
+        }
+        r.put("scheduled", AlarmStore.alarms(c).length());
+        r.put("ringing", RingService.isRinging());
+        r.put("sdk", Build.VERSION.SDK_INT);
+        r.put("maker", Build.MANUFACTURER);
+        boolean channelOn = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationChannel ch = nm == null ? null : nm.getNotificationChannel(RingService.RING_CHANNEL);
+            channelOn = ch == null || ch.getImportance() != NotificationManager.IMPORTANCE_NONE;
+        }
+        r.put("channel", channelOn);
+        call.resolve(r);
+    }
+
+    /** { which: battery | exact | app | notifications } opens the matching Android settings page */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        Context c = getContext();
+        String which = call.getString("which", "app");
+        String pkg = c.getPackageName();
+        Intent i;
+        if ("battery".equals(which) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + pkg));
+        } else if ("exact".equals(which) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + pkg));
+        } else if ("notifications".equals(which) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg);
+        } else {
+            i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg));
+        }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+        } catch (Exception e) {
+            c.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
+        call.resolve();
+    }
+
+    /* ---------- older ringtone channels (kept for cleaning up) ---------- */
 
     private NotificationManager manager() {
         return (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
@@ -110,51 +266,24 @@ public class RingtonePlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** { data (base64), name, mime } resolves { uri } */
+        /** { data (base64), name } saves "your own sound" inside the app and resolves { uri } */
     @PluginMethod
     public void saveSound(PluginCall call) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            call.reject("Your own sound needs Android 10 or newer.");
-            return;
-        }
         String data = call.getString("data");
         if (data == null || data.isEmpty()) {
             call.reject("No sound was sent.");
             return;
         }
-        String name = call.getString("name", "Daily Tracker sound");
-        String mime = call.getString("mime", "audio/wav");
+        String name = call.getString("name", "sound.wav").replaceAll("[^A-Za-z0-9 ._()-]", "_");
         try {
-            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
-            ContentResolver resolver = getContext().getContentResolver();
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_NOTIFICATIONS + "/Daily Tracker");
-            values.put(MediaStore.Audio.AudioColumns.IS_NOTIFICATION, 1);
-            values.put(MediaStore.Audio.AudioColumns.IS_MUSIC, 0);
-            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            Uri collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-            Uri item = resolver.insert(collection, values);
-            if (item == null) {
-                call.reject("Could not save the sound on this phone.");
-                return;
+            File dir = new File(getContext().getFilesDir(), "sounds");
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new Exception("no space");
+            File f = new File(dir, name);
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write(Base64.decode(data, Base64.DEFAULT));
             }
-            OutputStream out = resolver.openOutputStream(item);
-            if (out == null) {
-                call.reject("Could not write the sound on this phone.");
-                return;
-            }
-            try {
-                out.write(bytes);
-            } finally {
-                out.close();
-            }
-            ContentValues done = new ContentValues();
-            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
-            resolver.update(item, done, null, null);
             JSObject result = new JSObject();
-            result.put("uri", item.toString());
+            result.put("uri", Uri.fromFile(f).toString());
             call.resolve(result);
         } catch (Exception e) {
             call.reject("Could not save the sound: " + e.getMessage());
@@ -167,7 +296,13 @@ public class RingtonePlugin extends Plugin {
         String uri = call.getString("uri");
         if (uri != null && !uri.isEmpty()) {
             try {
-                getContext().getContentResolver().delete(Uri.parse(uri), null, null);
+                Uri u = Uri.parse(uri);
+                if ("file".equals(u.getScheme()) && u.getPath() != null) {
+                    File f = new File(u.getPath());
+                    if (f.getCanonicalPath().startsWith(getContext().getFilesDir().getCanonicalPath())) f.delete();
+                } else {
+                    getContext().getContentResolver().delete(u, null, null);   // saved by an older version
+                }
             } catch (Exception e) {
                 // already gone, or not ours: nothing to do
             }
