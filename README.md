@@ -22,7 +22,7 @@ A violet-and-lime design inspired by the "FitBody" fitness UI kit on Figma Commu
 
 - **Ink backgrounds:** original artwork made for this app by `tools/ink.py`, which simulates ink sinking and swirling through water. It shows as pale smoke on black in the dark theme and black ink on paper in the light theme.
 
-![Launch, setup and home screens](screenshots/lime-logo-in-app.png)
+![Home, medicines, a ringing reminder, and the light theme](screenshots/app-screens.png)
 
 - **Logo:** a lime tile with a bold "DT", a purple offset shadow and speed lines. It is used for the app icon, splash screen, setup screen and header. On launch the tile pops in, the letters slide in, the speed lines streak out and a glint crosses it; the small header logo glints every few seconds. The earlier progress-ring version is kept in `icons/logo-alt-ring.svg`.
 - **Scroll wheels everywhere:** 3D drum pickers like iOS for age, weight, times, medicine reminders and every dropdown. A ruler for height and workout minutes, a big-number wheel for stress, a scrolling date strip, and bottom-sheet pickers for food quantities, water amounts and steps. They work with touch, mouse wheel, mouse drag and the arrow keys, and phones that support it give a small vibration on each step.
