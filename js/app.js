@@ -1498,6 +1498,13 @@ function init() {
   $('#woType').innerHTML = EXERCISES.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('');
   $('#mealSel').value = defaultMeal();
   enhanceSelects(); buildWheels(); FX.initRipples();
+  // swipeable chip rows: mouse wheel scrolls sideways on laptops, and the edge fade hides at the end
+  $$('.chips.scroll').forEach(row => {
+    const edge = () => row.classList.toggle('at-end', row.scrollLeft + row.clientWidth >= row.scrollWidth - 4);
+    row.addEventListener('scroll', edge, { passive: true });
+    row.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) { row.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    new ResizeObserver(edge).observe(row); new MutationObserver(edge).observe(row, { childList: true });
+  });
   document.addEventListener('click', e => {
     const nav = e.target.closest('.nav-btn'); if (nav) { goTab(nav.dataset.tab); return; }
     const el = e.target.closest('[data-action]'); if (!el) return;
