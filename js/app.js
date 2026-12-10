@@ -46,6 +46,7 @@ const DEFAULT = () => ({
   settings: {
     theme: 'dark',
     remWater: false, remWaterEvery: 60, remMeds: true, remBed: false, sound: true, aiFood: false, lastWaterRem: 0,
+    clock: (() => { try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 ? '12' : '24'; } catch (e) { return '24'; } })(),
     ring: { tone: 'chime', volume: 80, keep: true, vibrate: true, file: '', fileDur: 0 }, snoozed: [],
     ai: { provider: 'none', key: '', model: '', base: '' },
   },
@@ -65,6 +66,22 @@ function load() {
 }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save — browser storage may be full.'); } if (Native.on) Native.plan(); }
+/* ---------------- 12- or 24-hour clock ----------------
+   Times are always stored as 24-hour "HH:MM"; only what you see follows your choice. */
+const clockIs12 = () => S.settings.clock === '12';
+function fmtT(t) {
+  if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return t || '';
+  if (!clockIs12()) return t;
+  const [h, m] = t.split(':').map(Number);
+  return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+const hmShow = ts => fmtT(hm(ts));
+// time fields show the time your way; the 24-hour value they hold is in data-t
+const tval = el => el.dataset.t || el.value;
+function tset(el, v) { el.dataset.t = v; el.value = fmtT(v); }
+function refreshTimeInputs() { $$('input[data-pick="time"]').forEach(el => { const v = tval(el); if (v) tset(el, v); }); }
+function setClockFmt(f) { if (f !== '12' && f !== '24') return; S.settings.clock = f; save(); renderAll(); }
+
 let view = today();
 function day(d = view) { if (!S.days[d]) S.days[d] = newDay(); const x = S.days[d]; for (const [k, v] of Object.entries(newDay())) if (x[k] === undefined) x[k] = v; return x; }
 function peek(d = view) { return S.days[d] ? day(d) : newDay(); }
@@ -337,9 +354,30 @@ function toast(html, action = null, ms = 4000) {
   el.innerHTML = `<div style="flex:1">${html}</div>`;
   const kill = () => { if (!el.isConnected || el.classList.contains('out')) return; el.classList.add('out'); setTimeout(() => el.remove(), 300); };
   if (action) { const b = document.createElement('button'); b.textContent = action.label; b.onclick = e => { e.stopPropagation(); action.fn(); kill(); }; el.appendChild(b); }
-  el.addEventListener('click', kill);
+  // swipe left or right to clear it; a tap clears it too
+  let x0 = null, dx = 0, moved = false, timer = setTimeout(kill, ms);
+  el.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    x0 = e.clientX; dx = 0; moved = false; clearTimeout(timer); el.setPointerCapture && el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    dx = e.clientX - x0; if (Math.abs(dx) > 6) { moved = true; el.classList.add('dragging'); }
+    el.style.transform = `translateX(${dx}px)`; el.style.opacity = String(Math.max(0, 1 - Math.abs(dx) / 260));
+  });
+  const release = () => {
+    if (x0 == null) return; x0 = null; el.classList.remove('dragging');
+    if (Math.abs(dx) > 70) {
+      el.classList.add('swiped'); el.style.transform = `translateX(${dx > 0 ? 110 : -110}%)`; el.style.opacity = '0';
+      setTimeout(() => el.remove(), 230);
+    } else {
+      el.style.transform = ''; el.style.opacity = '';
+      timer = setTimeout(kill, Math.max(1500, ms / 2));        // let it be read, then go as usual
+    }
+  };
+  el.addEventListener('pointerup', release); el.addEventListener('pointercancel', release);
+  el.addEventListener('click', e => { if (moved) { e.stopPropagation(); moved = false; return; } kill(); });
   box.appendChild(el);
-  setTimeout(kill, ms);
 }
 function showModal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); }
 function closeModal() { $('#modal').classList.add('hidden'); $('#modalBox').innerHTML = ''; }
@@ -535,7 +573,7 @@ function suggestions() {
   if (sl && sl.hours < T.sleep - 1) out.push({ ic: 'moon', t: `You slept <b>${fmtHrs(sl.hours)}</b>. No caffeine after 4 pm; aim for bed by ${m2t(bed)}.`, tab: 'sleep' });
   if (!sl && isToday) out.push({ ic: 'bed', t: 'Log last night\'s sleep.', tab: 'sleep' });
   const due = medSlots(d).filter(s => !s.taken && s.status !== 'upcoming');
-  if (due.length) out.push({ ic: 'pill', t: `${due.length} dose${due.length > 1 ? 's' : ''} not marked taken: ${due.map(s => `${esc(s.med.name)} (${s.tm})`).join(', ')}.`, tab: 'meds' });
+  if (due.length) out.push({ ic: 'pill', t: `${due.length} dose${due.length > 1 ? 's' : ''} not marked taken: ${due.map(s => `${esc(s.med.name)} (${fmtT(s.tm)})`).join(', ')}.`, tab: 'meds' });
   const lastMood = t.moods[t.moods.length - 1];
   if (!lastMood) out.push({ ic: 'smile', t: 'Do a quick mood check-in.', tab: 'mind' });
   else if (lastMood.stress >= 7) out.push({ ic: 'wind', t: 'Stress is high. Try 3 minutes of 4-7-8 breathing.', tab: 'mind' });
@@ -847,7 +885,7 @@ function renderFood() {
     const list = t.food.filter(f => f.meal === meal); if (!list.length) continue;
     h += `<div class="meal-h"><span>${meal}</span><b><span data-num="${r0(sum(list, f => f.kcal))}" data-k="meal-${meal}">${r0(sum(list, f => f.kcal))}</span> kcal</b></div><div class="rows">` +
       list.map(f => `<div class="prow" data-row="f-${f.id}"><div class="pi ${f.sugary ? 'red' : ''}">${icon(foodIcon(f.name))}</div><div class="pm"><div class="pt">${esc(f.name)}${f.sugary ? '<span class="tg s">sugary</span>' : ''}${f.src === 'ai' ? '<span class="tg ai">AI</span>' : ''}</div>
-      <div class="ps">${esc(f.txt)} · P ${r1(f.p)} · C ${r1(f.c)} · F ${r1(f.f)} · ${hm(f.time)}</div></div><div class="pk">${r0(f.kcal)}<small>kcal</small></div>
+      <div class="ps">${esc(f.txt)} · P ${r1(f.p)} · C ${r1(f.c)} · F ${r1(f.f)} · ${hmShow(f.time)}</div></div><div class="pk">${r0(f.kcal)}<small>kcal</small></div>
       <button class="x" data-action="del-food" data-id="${f.id}" title="Delete">${icon('x')}</button></div>`).join('') + '</div>';
   }
   $('#foodLog').innerHTML = h;
@@ -891,7 +929,7 @@ function renderWorkout() {
   }
   const tot = burnOf(t);
   $('#woTotal').textContent = t.workouts.length || t.steps ? `${r0(sum(t.workouts, w => w.min))} min · ${r0(tot)} kcal` : '';
-  $('#woLog').innerHTML = t.workouts.length ? '<div class="rows">' + t.workouts.map(w => `<div class="prow" data-row="w-${w.id}"><div class="pi">${icon(woIcon(w.type))}</div><div class="pm"><div class="pt">${esc(w.name)}</div><div class="ps">${icon('timer', 'tiny')} ${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hm(w.time)}</div></div><div class="pk">${r0(w.kcal)}<small>kcal</small></div><button class="x" data-action="del-workout" data-id="${w.id}">${icon('x')}</button></div>`).join('') + '</div>' : `<div class="empty">${icon('dumbbell')}<br>No workouts logged yet.</div>`;
+  $('#woLog').innerHTML = t.workouts.length ? '<div class="rows">' + t.workouts.map(w => `<div class="prow" data-row="w-${w.id}"><div class="pi">${icon(woIcon(w.type))}</div><div class="pm"><div class="pt">${esc(w.name)}</div><div class="ps">${icon('timer', 'tiny')} ${w.min} min · ${w.intensity}${w.note ? ' · ' + esc(w.note) : ''} · ${hmShow(w.time)}</div></div><div class="pk">${r0(w.kcal)}<small>kcal</small></div><button class="x" data-action="del-workout" data-id="${w.id}">${icon('x')}</button></div>`).join('') + '</div>' : `<div class="empty">${icon('dumbbell')}<br>No workouts logged yet.</div>`;
   const days = lastNDays(7);
   $('#chartWo').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => sum(peek(d).workouts, w => w.min)), color: 'var(--purple)' }], [], { el: 'chartWo', h: 150 });
 }
@@ -909,7 +947,7 @@ function renderWater() {
   $('#bottleFill').style.height = clamp(w / goal * 100, 0, 100) + '%';
   $('#bottleText').innerHTML = `<span><span data-num="${(w / 1000).toFixed(2)}" data-fmt="L2" data-k="bottle">${(w / 1000).toFixed(2)}</span> L</span><small>of ${(goal / 1000).toFixed(2)} L</small>`;
   const leftG = Math.max(0, Math.ceil((goal - w) / 250));
-  $('#waterInfo').textContent = (w >= goal ? 'Goal reached! ' : `${leftG} more glass${leftG === 1 ? '' : 'es'} to go. `) + `Goal = 35 ml × body weight + extra for workouts.` + (t.water.length ? ` Last drink at ${hm(t.water[t.water.length - 1].t)}.` : '');
+  $('#waterInfo').textContent = (w >= goal ? 'Goal reached! ' : `${leftG} more glass${leftG === 1 ? '' : 'es'} to go. `) + `Goal = 35 ml × body weight + extra for workouts.` + (t.water.length ? ` Last drink at ${hmShow(t.water[t.water.length - 1].t)}.` : '');
   const days = lastNDays(7);
   $('#chartWater').innerHTML = chart(days.map(dayLabel), [{ values: days.map(d => waterOf(peek(d))), color: 'var(--water)' }], [{ values: goal, color: 'var(--lime)', dash: true }], { el: 'chartWater', h: 140 });
   const st = sugarStreak(), best = Math.max(sugarBest(), st);
@@ -933,15 +971,15 @@ function medEditDone() {
 }
 function renderMedTimes() {
   const times = $('#medTimes').value.split(',').map(s => s.trim()).filter(Boolean);
-  $('#medTimeChips').innerHTML = times.map(tm => `<button class="chip on" data-action="med-time-del" data-t="${tm}" title="Remove">${icon('alarm-clock')} ${tm} ${icon('x')}</button>`).join('') +
+  $('#medTimeChips').innerHTML = times.map(tm => `<button class="chip on" data-action="med-time-del" data-t="${tm}" title="Remove">${icon('alarm-clock')} ${fmtT(tm)} ${icon('x')}</button>`).join('') +
     `<button class="chip" data-action="med-time-add">${icon('plus')} ${times.length ? 'Add another time' : 'Add a time'}</button>`;
 }
 function renderMeds() {
   const slots = medSlots(view);
-  $('#medToday').innerHTML = slots.length ? '<div class="rows">' + slots.map(s => `<div class="prow ${s.status} ${justTaken === s.key ? 'just' : ''}" data-row="md-${view}-${s.key}"><div class="pi">${icon(s.taken ? 'check' : 'pill')}</div><div class="pm"><div class="pt">${esc(s.med.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(s.med.dose || '')}</span></div><div class="ps">${icon('alarm-clock', 'tiny')} ${s.tm}${s.med.note ? ' · ' + esc(s.med.note) : ''}${s.taken ? ` · taken ${hm(s.taken)}` : s.status === 'overdue' ? ' · overdue' : s.status === 'due' ? ' · due now' : ''}</div></div>
+  $('#medToday').innerHTML = slots.length ? '<div class="rows">' + slots.map(s => `<div class="prow ${s.status} ${justTaken === s.key ? 'just' : ''}" data-row="md-${view}-${s.key}"><div class="pi">${icon(s.taken ? 'check' : 'pill')}</div><div class="pm"><div class="pt">${esc(s.med.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(s.med.dose || '')}</span></div><div class="ps">${icon('alarm-clock', 'tiny')} ${fmtT(s.tm)}${s.med.note ? ' · ' + esc(s.med.note) : ''}${s.taken ? ` · taken ${hmShow(s.taken)}` : s.status === 'overdue' ? ' · overdue' : s.status === 'due' ? ' · due now' : ''}</div></div>
     ${s.taken ? `<button class="btn sm act done" data-action="med-untake" data-key="${s.key}">Undo</button>` : `<button class="btn sm primary act" data-action="med-take" data-key="${s.key}">${icon('check')} Take</button>`}</div>`).join('') + '</div>' : `<div class="empty">${icon('pill')}<br>No medicines scheduled. Add one to get reminders.</div>`;
   justTaken = null;
-  $('#medList').innerHTML = S.meds.length ? '<div class="rows">' + S.meds.map(m => `<div class="prow" data-row="ml-${m.id}"><div class="pi ${m.paused ? '' : 'lime'}">${icon('alarm-clock')}</div><div class="pm"><div class="pt">${esc(m.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(m.dose || '')}</span></div><div class="ps">${m.times.join(', ')}${m.note ? ' · ' + esc(m.note) : ''}${m.paused ? ' · paused' : ''}</div></div>
+  $('#medList').innerHTML = S.meds.length ? '<div class="rows">' + S.meds.map(m => `<div class="prow" data-row="ml-${m.id}"><div class="pi ${m.paused ? '' : 'lime'}">${icon('alarm-clock')}</div><div class="pm"><div class="pt">${esc(m.name)} <span style="font-weight:500;color:var(--row-muted)">${esc(m.dose || '')}</span></div><div class="ps">${m.times.map(fmtT).join(', ')}${m.note ? ' · ' + esc(m.note) : ''}${m.paused ? ' · paused' : ''}</div></div>
     <button class="x" data-action="med-edit" data-id="${m.id}" title="Edit" aria-label="Edit ${esc(m.name)}">${icon('pencil-line')}</button><button class="btn sm act done" data-action="med-pause" data-id="${m.id}">${m.paused ? 'Resume' : 'Pause'}</button><button class="x" data-action="med-del" data-id="${m.id}">${icon('trash-2')}</button></div>`).join('') + '</div>' : '<div class="empty">Your medicines and supplements will appear here.</div>';
   const a = adherence();
   $('#medAdherence').textContent = a ? `${a.pct}% taken · 7 days` : '';
@@ -970,11 +1008,11 @@ function renderSleep() {
       <div class="sstat"><div class="v">${sl ? fmtHrs(sl.hours) : '—'}</div><div class="l">${view === today() ? 'Last night' : 'This night'}${sl?.quality ? ' · ' + sl.quality + '/5' : ''}</div></div>
       <div class="sstat"><div class="v">${avg != null ? fmtHrs(avg) : '—'}</div><div class="l">7-day average</div></div>
       <div class="sstat"><div class="v" style="color:${debt > 3 ? 'var(--bad)' : 'inherit'}">${fmtHrs(debt)}</div><div class="l">Sleep debt (week)</div></div>
-      <div class="sstat"><div class="v">${sl ? `${sl.bed}–${sl.wake}` : '—'}</div><div class="l">Bed – wake${sl ? ` · <a href="#" data-action="sleep-del" style="color:var(--bad)">delete</a>` : ''}</div></div>
+      <div class="sstat"><div class="v">${sl ? `${fmtT(sl.bed)}–${fmtT(sl.wake)}` : '—'}</div><div class="l">Bed – wake${sl ? ` · <a href="#" data-action="sleep-del" style="color:var(--bad)">delete</a>` : ''}</div></div>
     </div><div class="tips">${tips.map(([ic, x]) => `<div class="prow sq"><div class="pi">${icon(ic === 'clock' ? 'alarm-clock' : ic)}</div><div class="pm"><div class="pt" style="font-weight:500">${x}</div></div></div>`).join('')}</div>`;
   $('#chartSleep').innerHTML = chart(days.map(dayLabel), [{ values: hrs, color: 'var(--c-sleep)' }], [{ values: goal, color: 'var(--lime)', dash: true }], { el: 'chartSleep', h: 150, max: 12 });
   $('#remBed').checked = S.settings.remBed;
-  if (S.profile && !$('#sleepBed').dataset.touched) { $('#sleepBed').value = S.profile.bed || '23:00'; $('#sleepWake').value = S.profile.wake || '07:00'; }
+  if (S.profile && !$('#sleepBed').dataset.touched) { tset($('#sleepBed'), S.profile.bed || '23:00'); tset($('#sleepWake'), S.profile.wake || '07:00'); }
   updateSleepTimerUI();
 }
 function updateSleepTimerUI() {
@@ -1006,7 +1044,7 @@ function renderMind() {
   $('#mindfulTotal').textContent = `${r0(wkMind)} mindful min this week`;
   const entries = [...t.moods.map(m => ({ t: m.time, ic: MOOD_IC[m.mood], h: `${MOODS[m.mood - 1].t} mood · stress ${m.stress}/10`, s: [m.note, m.gratitude ? 'Grateful for: ' + m.gratitude : ''].filter(Boolean).map(esc).join(' · ') })),
     ...t.mindful.map(m => ({ t: m.time, ic: 'flower-2', h: `${esc(m.type)}`, s: `${r1(m.min)} min` }))].sort((a, b) => a.t - b.t);
-  $('#mindLog').innerHTML = entries.length ? '<div class="sec"><h2>Today\'s entries</h2></div><div class="rows">' + entries.map(e => `<div class="prow sq"><div class="pi">${icon(e.ic)}</div><div class="pm"><div class="pt">${e.h}</div><div class="ps">${hm(e.t)}${e.s ? ' · ' + e.s : ''}</div></div></div>`).join('') + '</div>' : '';
+  $('#mindLog').innerHTML = entries.length ? '<div class="sec"><h2>Today\'s entries</h2></div><div class="rows">' + entries.map(e => `<div class="prow sq"><div class="pi">${icon(e.ic)}</div><div class="pm"><div class="pt">${e.h}</div><div class="ps">${hmShow(e.t)}${e.s ? ' · ' + e.s : ''}</div></div></div>`).join('') + '</div>' : '';
 }
 function mindAdvice() {
   const t = peek(view); const m = t.moods[t.moods.length - 1];
@@ -1158,7 +1196,7 @@ function offlineCoach(q) {
     return `This week: **${wkMin} active minutes** (WHO recommends 150+).\n\nSuggested routine for your goal:\n${plan}`;
   }
   if (has(/sugar|sweet|craving|dessert|chocolate|mithai/)) return `Sugar-free streak: **${sugarStreak()} days** (best ${Math.max(sugarBest(), sugarStreak())}).\nCraving tips: eat fruit (banana, dates or apple), have protein with each meal, drink water first, and wait 10 minutes. Cravings usually pass.`;
-  if (has(/med|tablet|pill|dose|supplement/)) { const s = medSlots(view); return s.length ? `Today's doses:\n${s.map(x => `- ${x.tm} ${x.med.name}: ${x.status}`).join('\n')}` : 'No medicines set up. Add them in the Medicines tab to get reminders.'; }
+  if (has(/med|tablet|pill|dose|supplement/)) { const s = medSlots(view); return s.length ? `Today's doses:\n${s.map(x => `- ${fmtT(x.tm)} ${x.med.name}: ${x.status}`).join('\n')}` : 'No medicines set up. Add them in the Medicines tab to get reminders.'; }
   const A = analyze(view);
   return `Here's your day so far:\n- ${A.verdict.replace(/<[^>]+>/g, '')}\n- Water ${waterOf(t)}/${T.water} ml\n- Active ${r0(T.exMin)} min\n- Sugar-free ${sugarStreak()} days\n\nAsk me about meals, protein, workouts, sleep, stress or your deficit. For open-ended questions, connect a free AI in Profile.`;
 }
@@ -1190,11 +1228,12 @@ let pfDirty = false, aiDirty = false;   // unsaved edits in the profile or AI fo
 const PF = { pName: 'name', pGender: 'gender', pAge: 'age', pHeight: 'height', pWeight: 'weight', pTarget: 'target', pActivity: 'activity', pGoal: 'goal', pPace: 'pace', pWake: 'wake', pBed: 'bed', pSleepGoal: 'sleepGoal', pDiet: 'diet' };
 function renderProfile() {
   const p = S.profile || {};
-  if (!pfDirty) for (const [id, k] of Object.entries(PF)) if (p[k] != null && document.activeElement !== $('#' + id)) $('#' + id).value = p[k];
+  if (!pfDirty) for (const [id, k] of Object.entries(PF)) if (p[k] != null && document.activeElement !== $('#' + id)) { const el = $('#' + id); if (el.dataset.pick === 'time') tset(el, p[k]); else el.value = p[k]; }
   const a = S.settings.ai;
   if (!aiDirty) { $('#aiProvider').value = a.provider; $('#aiKey').value = a.key; $('#aiModel').value = a.model; $('#aiBase').value = a.base; }
   aiFieldHints();
   $('#remSound').checked = S.settings.sound;
+  $('#clockSel').value = S.settings.clock;
   renderRing();
   if (Native.on) Native.status().then(st => {
     if (!st) return;
@@ -1208,8 +1247,11 @@ function renderProfile() {
       + row(st.exact, st.exact ? 'Rings on the exact minute' : 'Exact timing is off: reminders may be late and quieter', btn('Turn on', 'open-settings', 'exact'))
       + row(st.battery, st.battery ? 'Battery saving won\'t stop reminders' : 'Battery saving can delay or silence reminders', btn('Allow', 'open-settings', 'battery'))
       + (vol == null ? '' : row(vol > 0, vol > 0 ? `Alarm volume ${vol}%` : 'Alarm volume is off, so reminders will be silent', ''))
-      + (strict ? `<div class="chk tip">${icon('info')}<span>On ${esc(st.maker)} phones, also open ${btn('App settings', 'open-settings', 'app')} and turn on <b>Autostart</b> (if you see it), and set battery use to <b>No restrictions</b>.</span></div>` : '')
-      + `<div class="chk-foot">${st.scheduled} reminder${st.scheduled === 1 ? '' : 's'} set for the coming days.</div>`;
+      + remRows(st)
+      + (strict ? `<div class="chk tip">${icon('info')}<span>${/samsung/i.test(st.maker || '')
+        ? `On Samsung phones, open ${btn('App settings', 'open-settings', 'app')} → Battery → <b>Unrestricted</b>, and make sure Daily Tracker isn't listed under Settings → Battery → Background usage limits → <b>Sleeping apps</b>.`
+        : `On ${esc((st.maker || '').replace(/^./, c => c.toUpperCase()))} phones, also open ${btn('App settings', 'open-settings', 'app')}, turn on <b>Autostart</b> (if you see it) and set battery use to <b>No restrictions</b>.`}</span></div>` : '')
+      + remNext(st) + remHistory(st);
   });
   else $('#notifStatus').textContent = !('Notification' in window) ? 'This browser does not support notifications; you\'ll get in-app pop-ups.' : `Notification permission: ${Notification.permission}.`;
   if (!S.profile) { $('#profileNumbers').innerHTML = `<p class="band-sub">Fill in your details to see BMI, BMR, maintenance calories and targets.</p><button class="btn primary" data-action="wizard-open">${icon('sparkles')} Guided setup</button>`; $('#chartWeight').innerHTML = ''; return; }
@@ -1244,6 +1286,7 @@ function aiFieldHints() {
 }
 
 function renderAll() {
+  refreshTimeInputs();
   renderTop(); renderDashboard(); renderFood(); renderFoodPreview(); renderWorkout(); renderWater(); renderMeds(); renderSleep(); renderMind(); renderProfile();
   if (currentTab === 'coach') renderCoach();
   FX.settle();
@@ -1452,13 +1495,13 @@ const ACTIONS = {
     S.timers.sleep = null; save(); updateTimers(); updateSleepTimerUI();
     if (hours < 0.25) { toast('Less than 15 min, so this wasn\'t saved as sleep.'); return; }
     const d = dstr(new Date(end));
-    showModal(`<h3>Good morning ☀️</h3><p>You slept <b>${fmtHrs(hours)}</b> (${hm(start)} → ${hm(end)}). How well did you sleep?</p><div class="stars" id="wakeStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-q="${i}">${icon('star')}</button>`).join('')}</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="wakeSave">Save</button></div>`);
+    showModal(`<h3>Good morning ☀️</h3><p>You slept <b>${fmtHrs(hours)}</b> (${hmShow(start)} → ${hmShow(end)}). How well did you sleep?</p><div class="stars" id="wakeStars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-q="${i}">${icon('star')}</button>`).join('')}</div><div class="row" style="justify-content:flex-end"><button class="btn primary" id="wakeSave">Save</button></div>`);
     let q = 3; const paint = () => $$('#wakeStars button').forEach(b => b.classList.toggle('on', Number(b.dataset.q) <= q)); paint();
     $$('#wakeStars button').forEach(b => b.onclick = () => { q = Number(b.dataset.q); paint(); });
     $('#wakeSave').onclick = () => { day(d).sleep = { bed: hm(start), wake: hm(end), hours: Math.round(hours * 100) / 100, quality: q, source: 'timer' }; save(); closeModal(); renderAll(); toast('😴 Sleep saved'); };
   },
   'sleep-manual': () => {
-    const bed = $('#sleepBed').value, wake = $('#sleepWake').value; if (!bed || !wake) return;
+    const bed = tval($('#sleepBed')), wake = tval($('#sleepWake')); if (!bed || !wake) return;
     const mins = ((t2m(wake) - t2m(bed)) + 1440) % 1440;
     if (mins < 15) { toast('Check the times: that\'s less than 15 minutes.'); return; }
     day(view).sleep = { bed, wake, hours: Math.round(mins / 60 * 100) / 100, quality: sleepQ, source: 'manual' }; save(); renderAll();
@@ -1490,7 +1533,7 @@ const ACTIONS = {
   // profile
   'save-profile': () => {
     const p = {};
-    for (const [id, k] of Object.entries(PF)) p[k] = $('#' + id).value;
+    for (const [id, k] of Object.entries(PF)) p[k] = tval($('#' + id));
     for (const k of ['age', 'height', 'weight', 'target', 'sleepGoal']) p[k] = p[k] === '' ? null : Number(p[k]);
     if (!(p.age >= 13 && p.age <= 100) || !(p.height >= 100 && p.height <= 250) || !(p.weight >= 25 && p.weight <= 300)) { toast('Please enter a valid age (13–100), height (cm) and weight (kg).'); return; }
     p.activity = Number(p.activity);
@@ -1534,6 +1577,12 @@ const ACTIONS = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `daily-tracker-backup-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },
   'open-settings': async el => { await Native.openSettings(el.dataset.which); },
+  'rem-on': el => {
+    const k = el.dataset.k; S.settings[k] = true;
+    if (k === 'remWater') S.settings.lastWaterRem = Date.now();
+    save(); renderAll();
+    toast(k === 'remWater' ? `💧 Water reminders every ${S.settings.remWaterEvery} min while you're awake` : k === 'remBed' ? '🌙 Bedtime reminder on' : '💊 Medicine reminders on');
+  },
   'reset': () => confirmBox('Delete <b>all</b> your data from this browser? This can\'t be undone. Export a backup first if you might need it.', 'Delete everything', () => { localStorage.removeItem(KEY); S = DEFAULT(); buildFoodIndex(); view = today(); renderAll(); goTab('profile'); }),
 };
 let askedNotif = false;
@@ -1581,7 +1630,7 @@ function checkReminders() {
   if (S.settings.remBed && !t.notified.bed) {
     const before = (bed - 30 + 1440) % 1440;
     const diff = (nm - before + 1440) % 1440;
-    if (diff <= 10) { t.notified.bed = now; save(); notify('🌙 Wind down', `Bedtime at ${p.bed}. Dim the screens and try the "Before bed" yoga or 4-7-8 breathing.`, 'mind'); }
+    if (diff <= 10) { t.notified.bed = now; save(); notify('🌙 Wind down', `Bedtime at ${fmtT(p.bed)}. Dim the screens and try the "Before bed" yoga or 4-7-8 breathing.`, 'mind'); }
   }
 }
 const startedAt = Date.now();
@@ -1642,7 +1691,7 @@ function renderWizard(dir = '') {
     title = 'Almost done'; strip = 'A few last details to personalise your coach.';
     body = `<input class="wiz-input" placeholder="Your first name" data-wi="name" value="${esc(d.name)}" />
       <div class="chips center">${DIET_OPTS.map(([v, t]) => `<button class="chip ${d.diet === v ? 'on' : ''}" data-action="wiz-set" data-k="diet" data-v="${v}">${t}</button>`).join('')}</div>
-      <div class="form-grid" style="width:100%;max-width:320px"><label>Usually wake up<input readonly data-action="pick" data-pick="time" data-title="Usually wake up" data-wi="wake" value="${d.wake}" /></label><label>Usually sleep<input readonly data-action="pick" data-pick="time" data-title="Usually sleep" data-wi="bed" value="${d.bed}" /></label></div>`;
+      <div class="form-grid" style="width:100%;max-width:320px"><label>Usually wake up<input readonly data-action="pick" data-pick="time" data-title="Usually wake up" data-wi="wake" data-t="${d.wake}" value="${fmtT(d.wake)}" /></label><label>Usually sleep<input readonly data-action="pick" data-pick="time" data-title="Usually sleep" data-wi="bed" data-t="${d.bed}" value="${fmtT(d.bed)}" /></label></div>`;
     next = 'Start tracking';
   }
   const dots = WIZ_STEPS.slice(1).map((_, i) => `<i class="${i < wiz.step ? 'on' : ''}"></i>`).join('');
@@ -1693,6 +1742,34 @@ function wizardFinish() {
   toast(`All set${p.name ? ', ' + esc(p.name) : ''}! Your daily target is ${r0(targets(today()).goalBase)} kcal.`, null, 6000);
 }
 
+/* ---------------- Android Reminder check: what will ring, and what happened ---------------- */
+function whenLabel(ts) {
+  const d = dstr(new Date(ts)), t = today();
+  const dl = d === t ? 'Today' : d === addDays(t, 1) ? 'Tomorrow' : new Date(ts).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${dl} ${hmShow(ts)}`;
+}
+function remRows(st) {
+  const row = (ok, text, fix) => `<div class="chk ${ok ? 'ok' : 'bad'}">${icon(ok ? 'circle-check-big' : 'info')}<span>${text}</span>${fix || ''}</div>`;
+  const on = k => `<button class="link" data-action="rem-on" data-k="${k}">Turn on</button>`;
+  const meds = S.meds.filter(m => !m.paused).length, p = S.profile;
+  const hours = p ? `${fmtT(p.wake || '07:00')}–${fmtT(p.bed || '23:00')}` : '';
+  return `<div class="chk-title">What rings</div>`
+    + row(S.settings.remMeds && meds, !S.settings.remMeds ? 'Medicine reminders are off' : meds ? `Medicines: ${meds} on your list` : 'Medicine reminders are on, but no medicines are added yet', !S.settings.remMeds ? on('remMeds') : meds ? '' : '<button class="link" data-action="goto" data-tab="meds">Add one</button>')
+    + row(S.settings.remWater && p, !S.settings.remWater ? 'Water reminders are off' : p ? `Water: every ${S.settings.remWaterEvery} min, ${hours} only` : 'Water reminders need your profile (wake and bed times)', !S.settings.remWater ? on('remWater') : '')
+    + row(S.settings.remBed && p, !S.settings.remBed ? 'Bedtime reminder is off' : p ? `Bedtime: 30 min before ${fmtT(p.bed || '23:00')}` : 'The bedtime reminder needs your profile', !S.settings.remBed ? on('remBed') : '');
+}
+function remNext(st) {
+  const next = st.next || [];
+  if (!st.scheduled) return `<div class="chk bad">${icon('info')}<span>Nothing is set to ring in the coming days.</span></div>`;
+  return `<div class="chk-title">Coming up <span class="chk-count">${st.scheduled} set</span></div>`
+    + next.map(n => `<div class="chk next">${icon('alarm-clock')}<span><b>${esc(whenLabel(n.at))}</b> · ${esc(String(n.title || '').replace(/^\p{Extended_Pictographic}️?\s*/u, ''))}</span></div>`).join('');
+}
+function remHistory(st) {
+  const h = (st.history || []).slice(-12).reverse();
+  if (!h.length) return '';
+  return `<details class="chk-log"><summary>Recent activity</summary>${h.map(x => `<div><span>${esc(whenLabel(x.t))}</span> ${esc(x.m)}</div>`).join('')}</details>`;
+}
+
 /* ---------------- pickers & wheels wiring ---------------- */
 let woWheel = null, stressWheel = null;
 const PICKS = [];
@@ -1716,12 +1793,12 @@ function syncPicks() { for (const [sel, b] of PICKS) { const o = sel.options[sel
 function openPickFor(el) {
   const t = el.dataset.pick, title = el.dataset.title || '';
   const done = v => {
-    el.value = String(v);
+    if (t === 'time') tset(el, String(v)); else el.value = String(v);
     el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true }));
     FX.buzz(8);
     if (el.dataset.after && ACTIONS[el.dataset.after]) ACTIONS[el.dataset.after](el);
   };
-  if (t === 'time') return Picker.time({ title, value: el.value || el.dataset.def || '07:00', onDone: done });
+  if (t === 'time') return Picker.time({ title, value: tval(el) || el.dataset.def || '07:00', onDone: done });
   if (t === 'date') return Picker.date({ title, value: el.value || today(), min: el.dataset.min || addDays(today(), -1095), max: el.dataset.max || today(), onDone: done });
   const v = el.value === '' ? Number(el.dataset.def ?? el.dataset.min) : Number(el.value);
   return Picker.number({ title, min: Number(el.dataset.min), max: Number(el.dataset.max), step: Number(el.dataset.step) || 1, unit: el.dataset.unit || '', value: v, onDone: done });
@@ -1800,9 +1877,10 @@ function init() {
   });
   $('#wizInner').addEventListener('input', e => {
     const k = e.target.dataset.wk || e.target.dataset.wi; if (!k) return;
-    wiz.d[k] = e.target.value;
+    wiz.d[k] = tval(e.target);
     if (e.target.dataset.wk) { const sp = $(`#wizInner [data-wv="${k}"]`); if (sp) sp.textContent = e.target.value; }
   });
+  $('#clockSel').addEventListener('change', e => setClockFmt(e.target.value));
   $('#aiFoodToggle').addEventListener('change', e => { S.settings.aiFood = e.target.checked; save(); });
   $('#aiProvider').addEventListener('change', () => {
     aiDirty = true;

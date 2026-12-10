@@ -27,6 +27,7 @@ final class AlarmStore {
     private static final String K_ALARMS = "alarms";
     private static final String K_RING = "ring";
     private static final String K_ACTIONS = "actions";
+    private static final String K_LOG = "log";
     static final String ACTION_ALARM = "io.github.duddet01.dailytracker.ALARM";
 
     private AlarmStore() {}
@@ -79,6 +80,49 @@ final class AlarmStore {
         saveAlarms(c, out);
     }
 
+    /* ---------- a short history, shown in the app's Reminder check ---------- */
+
+    /** Keeps the last 30 events: reminders set, rung, answered, or refused by Android. */
+    static synchronized void log(Context c, String what) {
+        Log.i("DTRing", what);
+        try {
+            JSONArray old = new JSONArray(prefs(c).getString(K_LOG, "[]")), out = new JSONArray();
+            int end = old.length();
+            // "Set N reminders" happens on every change: keep only the latest one in a row
+            JSONObject last = end > 0 ? old.optJSONObject(end - 1) : null;
+            if (what.startsWith("Set ") && last != null && last.optString("m").startsWith("Set ")) end--;
+            for (int i = Math.max(0, end - 29); i < end; i++) out.put(old.get(i));
+            out.put(new JSONObject().put("t", System.currentTimeMillis()).put("m", what));
+            prefs(c).edit().putString(K_LOG, out.toString()).apply();
+        } catch (JSONException ignored) {
+            prefs(c).edit().putString(K_LOG, "[]").apply();
+        }
+    }
+
+    static synchronized JSONArray history(Context c) {
+        try {
+            return new JSONArray(prefs(c).getString(K_LOG, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    /** The next few reminders, soonest first. */
+    static synchronized JSONArray next(Context c, int n) {
+        JSONArray list = alarms(c);
+        java.util.List<JSONObject> all = new java.util.ArrayList<>();
+        for (int i = 0; i < list.length(); i++) if (list.optJSONObject(i) != null) all.add(list.optJSONObject(i));
+        java.util.Collections.sort(all, (a, b) -> Long.compare(a.optLong("at"), b.optLong("at")));
+        JSONArray out = new JSONArray();
+        for (int i = 0; i < Math.min(n, all.size()); i++) {
+            JSONObject a = all.get(i);
+            try {
+                out.put(new JSONObject().put("at", a.optLong("at")).put("title", a.optString("title")).put("kind", a.optString("kind")));
+            } catch (JSONException ignored) { }
+        }
+        return out;
+    }
+
     /* ---------- answers waiting for the app ---------- */
 
     static synchronized void pushAction(Context c, JSONObject action) {
@@ -107,7 +151,7 @@ final class AlarmStore {
 
     /** Replaces every scheduled reminder with this list. */
     static synchronized void replaceAll(Context c, JSONArray next) {
-        Log.i("DTRing", "replace all: " + next.length() + " reminders");
+
         JSONArray old = alarms(c);
         for (int i = 0; i < old.length(); i++) {
             JSONObject a = old.optJSONObject(i);
@@ -122,6 +166,7 @@ final class AlarmStore {
             setTimer(c, a);
         }
         saveAlarms(c, kept);
+        log(c, "Set " + kept.length() + " reminders" + (canExact(c) ? "" : " (exact timing is off)"));
     }
 
     /** Adds one reminder (a test, or a snooze) without touching the others. */
@@ -182,7 +227,6 @@ final class AlarmStore {
         int id = a.optInt("id");
         long at = Math.max(a.optLong("at"), System.currentTimeMillis() + 1000);
         PendingIntent pi = timerIntent(c, id, PendingIntent.FLAG_UPDATE_CURRENT);
-        Log.i("DTRing", "set " + id + " in " + (at - System.currentTimeMillis()) / 1000 + " s, clock=" + a.optBoolean("clock") + " exact=" + canExact(c));
         try {
             if (canExact(c)) {
                 if (a.optBoolean("clock")) {

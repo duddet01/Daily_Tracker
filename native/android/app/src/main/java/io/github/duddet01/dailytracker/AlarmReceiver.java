@@ -35,7 +35,8 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (!AlarmStore.ACTION_ALARM.equals(intent.getAction())) return;
         int id = intent.getIntExtra("id", 0);
         JSONObject alarm = AlarmStore.find(context, id);
-        Log.i("DTRing", "alarm " + id + (alarm == null ? " (no longer set)" : " ringing"));
+        if (alarm == null) Log.i("DTRing", "alarm " + id + " no longer set");
+        else AlarmStore.log(context, "Rang: " + alarm.optString("title"));
         if (alarm == null) return;          // cancelled meanwhile
         AlarmStore.remove(context, id);     // it has fired: a restart must not ring it again
         holdWake(context);
@@ -45,7 +46,8 @@ public class AlarmReceiver extends BroadcastReceiver {
         try {
             ContextCompat.startForegroundService(context, ring);
         } catch (Exception e) {
-            Log.w("DTRing", "ringing service refused, using a notification sound instead", e);
+            Log.w("DTRing", "ringing service refused", e);
+            AlarmStore.log(context, "Android blocked the ringing, used a notification sound instead");
             // Android refused to start the ringing service from the background (for example when exact
             // alarms are switched off): fall back to a notification that plays the tone itself
             RingService.postFallback(context, alarm);

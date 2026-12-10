@@ -223,12 +223,12 @@ const Picker = (() => {
     };
   }
 
-  function open({ title = '', cols = [], onDone, note = '', type = null }) {
+  function open({ title = '', cols = [], onDone, note = '', type = null, top = '', instant = false }) {
     close(true);
-    const root = document.createElement('div'); root.className = 'sheet';
+    const root = document.createElement('div'); root.className = 'sheet' + (instant ? ' in' : '');
     root.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${escH(title)}"><div class="sheet-grip"></div>
       <div class="sheet-head"><button type="button" class="sheet-link" data-x>Cancel</button><b>${escH(title)}</b><button type="button" class="sheet-link ok" data-ok>Done</button></div>
-      ${type ? typeFieldHTML(type) : ''}
+      ${top}${type ? typeFieldHTML(type) : ''}
       <div class="sheet-cols"><div class="sheet-hl"></div>${cols.map((c, i) => c.sep != null ? `<div class="sheet-sep">${escH(c.sep)}</div>` : `<div class="sheet-col" data-c="${i}" style="flex:${c.flex || 1}"></div>`).join('')}</div>
       ${note ? `<p class="sheet-note">${escH(note)}</p>` : ''}
       <button type="button" class="btn primary block sheet-done" data-ok>Done</button></div>`;
@@ -365,12 +365,51 @@ const Picker = (() => {
       parse: s => { const x = Math.round(num(s, true) * 100) / 100; if (!(x > 0 && x >= lo && x <= hi)) return null; return { cols: [nearestOf(values, x)], value: x, text: fmt(x) }; } };
     return open({ title, type, cols: [{ items: values.map(v => ({ v, label: fmt(v) })), value, flex: 2 }, ...(unit ? [{ sep: unit }] : [])], onDone: ([a]) => onDone(a) });
   }
-  function time({ title, value, onDone }) {
-    const [h, m] = String(value || '07:00').split(':').map(Number);
-    const type = { mode: 'numeric', placeholder: 'HH:MM', bad: 'Use 24-hour time, like 07:30 or 22:15', auto: autoTime,
-      format: ([a, b]) => `${p2(a)}:${p2(b)}`, parse: parseTime, done: v => onDone(v) };
-    return open({ title, type, cols: [{ items: Wheel.range(0, 23, 1, p2), value: h || 0 }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m || 0 }],
-      onDone: ([a, b]) => onDone(`${p2(a)}:${p2(b)}`) });
+  /* time: 12-hour (with AM/PM) or 24-hour wheels; the switch at the top changes it everywhere.
+     Always hands back 24-hour "HH:MM". */
+  const is12 = () => (typeof clockIs12 === 'function' ? clockIs12() : false);
+  const show12 = (h, m) => `${h % 12 || 12}:${p2(m)} ${h < 12 ? 'AM' : 'PM'}`;
+  function time({ title, value, onDone, instant = false }) {
+    const [h, m] = String(value || '07:00').split(':').map(n => Number(n) || 0);
+    const f12 = is12();
+    const top = `<div class="sheet-clock" role="group" aria-label="Clock format">
+      <button type="button" data-clk="12" class="${f12 ? 'on' : ''}" aria-pressed="${f12}">12-hour</button>
+      <button type="button" data-clk="24" class="${f12 ? '' : 'on'}" aria-pressed="${!f12}">24-hour</button></div>`;
+    let sheet;
+    const now24 = () => {                       // the time the wheels show right now, as 24-hour HH:MM
+      const v = sheet.wheels.map(w => w.value);
+      if (!f12) return `${p2(v[0])}:${p2(v[1])}`;
+      return `${p2(v[0] % 12 + (v[2] === 'PM' ? 12 : 0))}:${p2(v[1])}`;
+    };
+    if (f12) {
+      const type = { mode: 'text', placeholder: 'e.g. 7:30 pm', bad: 'Type a time like 7:30 pm or 19:30', auto: autoTime, done: v => onDone(v),
+        format: ([a, b, c]) => `${a}:${p2(b)} ${c}`,
+        parse: str => {
+          const hasAp = /[ap]\.?m?\.?$/i.test(str.trim());
+          const r = parseTime(str.replace(/\./g, '')); if (!r) return null;
+          let [H, M] = r.cols;
+          // "7:30" without am/pm keeps the AM/PM the wheel already shows
+          if (!hasAp && H >= 1 && H <= 12 && sheet && sheet.wheels[2] && sheet.wheels[2].value === 'PM' && H < 12) H += 12;
+          const v = `${p2(H)}:${p2(M)}`;
+          return { cols: [H % 12 || 12, M, H < 12 ? 'AM' : 'PM'], value: v, text: show12(H, M) };
+        } };
+      sheet = open({ title, top, type, instant, cols: [{ items: Wheel.range(1, 12), value: h % 12 || 12 }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m }, { items: [{ v: 'AM', label: 'AM' }, { v: 'PM', label: 'PM' }], value: h < 12 ? 'AM' : 'PM', flex: .9 }],
+        onDone: ([a, b, c]) => onDone(`${p2(a % 12 + (c === 'PM' ? 12 : 0))}:${p2(b)}`) });
+    } else {
+      const type = { mode: 'numeric', placeholder: 'HH:MM', bad: 'Type a time like 07:30 or 22:15', auto: autoTime,
+        format: ([a, b]) => `${p2(a)}:${p2(b)}`, parse: parseTime, done: v => onDone(v) };
+      sheet = open({ title, top, type, instant, cols: [{ items: Wheel.range(0, 23, 1, p2), value: h }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m }],
+        onDone: ([a, b]) => onDone(`${p2(a)}:${p2(b)}`) });
+    }
+    sheet.root.querySelectorAll('[data-clk]').forEach(b => {
+      b.onclick = () => {
+        if ((b.dataset.clk === '12') === f12) return;
+        const keep = now24();
+        if (typeof setClockFmt === 'function') setClockFmt(b.dataset.clk);
+        time({ title, value: keep, onDone, instant: true });
+      };
+    });
+    return sheet;
   }
   function date({ title, value, min, max, onDone }) {
     const [y, mo, d] = String(value).split('-').map(Number);

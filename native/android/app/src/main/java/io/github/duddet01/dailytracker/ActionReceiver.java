@@ -56,6 +56,8 @@ public class ActionReceiver extends BroadcastReceiver {
         } catch (Exception e) {
             return;
         }
+        String label = TAKEN.equals(act) ? "Taken" : WATER.equals(act) ? "Log 250 ml" : SNOOZE.equals(act) ? "Snooze" : "Stop";
+        AlarmStore.log(context, "You tapped " + label + ": " + a.optString("title"));
         RingtonePlugin.emitActions();
     }
 }

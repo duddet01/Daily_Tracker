@@ -174,7 +174,7 @@ public class RingService extends Service {
             }
         }
         player = start(soundUri(this, ring, false), attrs);
-        Log.i("DTRing", "sound " + soundUri(this, ring, false) + (player == null ? " FAILED" : " playing"));
+        if (player == null) AlarmStore.log(this, "Could not play the ringtone");
         if (player == null) player = start(soundUri(this, new JSONObject(), false), attrs);   // your own sound is gone: use the chime
     }
 

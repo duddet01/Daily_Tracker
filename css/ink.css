@@ -194,3 +194,21 @@ html.native .web-only, html.native .ring-vol { display: none; }
 #notifStatus .chk.tip { border-bottom: 0; align-items: flex-start; }
 #notifStatus .chk-foot { margin-top: 6px; }
 #notifStatus .link { white-space: nowrap; }
+
+/* ---------- time picker: 12-hour / 24-hour switch ---------- */
+.sheet-clock { display: flex; gap: 4px; margin: 2px auto 12px; padding: 4px; width: max-content; border-radius: 99px; background: rgba(127, 127, 127, .14); }
+.sheet-clock button { border: 0; background: none; color: var(--muted); font: inherit; font-size: .8rem; font-weight: 600; padding: 6px 14px; border-radius: 99px; cursor: pointer; transition: background .2s, color .2s; }
+.sheet-clock button.on { background: var(--lime); color: #151515; }
+
+/* ---------- toasts: swipe left or right to clear ---------- */
+.toast { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; will-change: transform; }
+.toast.dragging { transition: none !important; animation: none !important; cursor: grabbing; }
+.toast.swiped { animation: none !important; transition: transform .22s ease-out, opacity .22s ease-out !important; }
+.toast.dragging::after, .toast.swiped::after { animation-play-state: paused; }
+#notifStatus .chk-count { font-weight: 500; color: var(--muted); margin-left: 6px; }
+#notifStatus .chk.next .ic { color: var(--lime); }
+[data-theme="light"] #notifStatus .chk.next .ic { color: var(--purple); }
+#notifStatus .chk-log { margin-top: 8px; }
+#notifStatus .chk-log summary { cursor: pointer; font-weight: 600; color: var(--ink); padding: 4px 0; }
+#notifStatus .chk-log div { padding: 3px 0; border-bottom: 1px dashed rgba(127, 127, 127, .14); }
+#notifStatus .chk-log div span { color: var(--ink); font-weight: 500; white-space: nowrap; margin-right: 4px; }

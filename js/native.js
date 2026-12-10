@@ -60,7 +60,7 @@ const Native = (() => {
       if (S.settings.remBed && p) {                               // 30 minutes before bedtime
         let ts = at(d, p.bed || '23:00') - 1800000;
         if (t2m(p.bed || '23:00') < t2m(p.wake || '07:00')) ts += 86400000;   // a bedtime after midnight belongs to the evening before
-        if (ts > now && !(k === 0 && peek(d).notified.bed)) out.push({ id: hash(`bed|${d}`), at: ts, title: '🌙 Wind down', body: `Bedtime at ${p.bed}. Dim the screens and try the "Before bed" yoga or 4-7-8 breathing.`, kind: 'other', tab: 'mind', keys: [], day: d });
+        if (ts > now && !(k === 0 && peek(d).notified.bed)) out.push({ id: hash(`bed|${d}`), at: ts, title: '🌙 Wind down', body: `Bedtime at ${fmtT(p.bed)}. Dim the screens and try the "Before bed" yoga or 4-7-8 breathing.`, kind: 'other', tab: 'mind', keys: [], day: d });
       }
     }
     for (const z of S.settings.snoozed || []) {
@@ -75,7 +75,7 @@ const Native = (() => {
     if (!ready) return;
     await RT.setAlarms({ alarms: upcoming(), ring: ringSpec() });
   }
-  function schedulePlan() { clearTimeout(planTimer); planTimer = setTimeout(() => plan().catch(e => console.warn('reminders', e)), 1200); }
+  function schedulePlan() { clearTimeout(planTimer); planTimer = setTimeout(() => { planTimer = 0; plan().catch(e => console.warn('reminders', e)); }, 1200); }
 
   /* ---------- answers from the notification buttons (also while the app was closed) ---------- */
   async function takeActions() {
@@ -185,11 +185,15 @@ const Native = (() => {
       await RT.addListener('ring', onRing);
       await RT.addListener('actions', () => takeActions());
       await APP.addListener('backButton', onBack);
+      // leaving the app right after a change: set the reminders now rather than after the short wait
+      await APP.addListener('pause', () => { if (planTimer) { clearTimeout(planTimer); planTimer = 0; plan().catch(() => {}); } });
       await APP.addListener('resume', () => { try { renderAll(); } catch (e) { /* ignore */ } takeActions().finally(schedulePlan); });
-      const perm = await LN.checkPermissions().catch(() => ({}));
-      if (perm.display !== 'granted') await LN.requestPermissions().catch(() => {});
-      await cleanupOld();
       ready = true;
+      schedulePlan();
+      const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+      const perm = await within(LN.checkPermissions().catch(() => ({})), 3000) || {};
+      if (perm.display !== 'granted') await within(LN.requestPermissions().catch(() => {}), 60000);
+      await within(cleanupOld(), 5000);
       await takeActions();
       schedulePlan();
       if (typeof renderProfile === 'function') renderProfile();

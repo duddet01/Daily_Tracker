@@ -152,6 +152,10 @@ public class RingtonePlugin extends Plugin {
             r.put("alarmMax", am.getStreamMaxVolume(AudioManager.STREAM_ALARM));
         }
         r.put("scheduled", AlarmStore.alarms(c).length());
+        try {
+            r.put("next", new JSArray(AlarmStore.next(c, 3).toString()));
+            r.put("history", new JSArray(AlarmStore.history(c).toString()));
+        } catch (Exception ignored) { }
         r.put("ringing", RingService.isRinging());
         r.put("sdk", Build.VERSION.SDK_INT);
         r.put("maker", Build.MANUFACTURER);

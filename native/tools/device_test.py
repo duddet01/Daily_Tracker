@@ -241,6 +241,10 @@ def main():
     time.sleep(3)
     taken = page.js(f"!!(S.days[{json.dumps(due['day'])}] && S.days[{json.dumps(due['day'])}].meds[{json.dumps(due['key'])}])")
     record('the app recorded the dose as taken', taken)
+    st = page.js("(Capacitor.Plugins.Ringtone || Capacitor.registerPlugin('Ringtone')).status()")
+    hist = [h.get('m', '') for h in (st or {}).get('history', [])]
+    print('history:', hist[-6:], '| next:', (st or {}).get('next'), flush=True)
+    record('activity log shows the medicine rang and Taken', any('Rang' in h and 'Vitamin D' in h for h in hist) and any('Taken' in h for h in hist))
     shot('4-after-taken')
 
     # 4. an exact (non alarm-clock) reminder with the app killed
