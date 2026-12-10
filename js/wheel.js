@@ -143,9 +143,9 @@ class Wheel {
     if (wasUser && this.o.onSettle) this.o.onSettle(this.value, this);
   }
   /** set the value from code (e.g. after a render) */
-  setValue(v, smooth = false) {
+  setValue(v, smooth = false, force = false) {
     const i = this.findIndex(v);
-    if (performance.now() - (this.lastScroll || 0) < 350) return;   // don't fight the user's finger
+    if (!force && performance.now() - (this.lastScroll || 0) < 350) return;   // don't fight the user's finger
     if (i === this.idx && Math.abs(this.pos() - i) < .05) return;
     this.els[this.idx] && this.els[this.idx].classList.remove('sel');
     this.idx = i; this.els[i] && this.els[i].classList.add('sel');
@@ -178,24 +178,77 @@ const Picker = (() => {
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const p2 = n => String(n).padStart(2, '0');
   const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  function open({ title = '', cols = [], onDone, note = '' }) {
+  const plain = html => { const t = document.createElement('textarea'); t.innerHTML = html; return t.value; };
+  const pencil = () => (typeof icon === 'function' ? icon('pencil-line', 'st-ic') : '');
+  /* the "type it" field shown above the wheels. cfg: { mode, unit, hint, placeholder, parse(str) -> {cols, value, text} | null,
+     format(colValues) -> str, done(value), strict (default true), auto(str) -> reformatted str while typing } */
+  function typeFieldHTML(cfg) {
+    return `<label class="sheet-type"><span class="st-icw" aria-hidden="true">${pencil()}</span>
+      <input class="st-in" type="text" inputmode="${cfg.mode || 'text'}" enterkeyhint="done" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+        placeholder="${escH(cfg.placeholder || 'Type here')}" aria-label="Type a value${cfg.unit ? ' in ' + escH(cfg.unit) : ''}" />
+      ${cfg.unit ? `<span class="st-unit">${escH(cfg.unit)}</span>` : ''}</label>
+      <p class="sheet-hint" aria-live="polite">${escH(cfg.hint || 'Type it, or scroll the wheel')}</p>`;
+  }
+  // wires a type field to one or more wheels; returns { input, check() -> parsed | null | false }
+  function bindTypeField(wrap, cfg, wheels) {
+    const field = wrap.querySelector('.sheet-type'), input = wrap.querySelector('.st-in'), hint = wrap.querySelector('.sheet-hint');
+    const hint0 = hint.textContent;
+    const vals = () => wheels.map(w => w.value);
+    const showWheel = () => { if (document.activeElement !== input && wheels.every(w => w)) { input.value = cfg.format(vals()); setBad(false); } };
+    const setBad = (bad, msg) => { field.classList.toggle('bad', bad); hint.textContent = bad ? (msg || cfg.bad || hint0) : hint0; if (bad) { field.classList.remove('shake'); void field.offsetWidth; field.classList.add('shake'); } };
+    input.value = cfg.format(vals());
+    // select the current value on focus so typing replaces it (re-select after the tap, unless typing already began)
+    input.addEventListener('focus', () => { const v0 = input.value; input.select(); setTimeout(() => { if (input.value === v0 && document.activeElement === input) input.select(); }, 0); });
+    input.addEventListener('input', () => {
+      if (cfg.auto) { const v = cfg.auto(input.value); if (v !== input.value) input.value = v; }
+      const p = input.value.trim() ? cfg.parse(input.value) : null;
+      if (p) { p.cols.forEach((v, i) => wheels[i] && wheels[i].setValue(v, true, true)); setBad(false); if (cfg.onLive) cfg.onLive(p); }
+      else if (field.classList.contains('bad')) setBad(false);
+    });
+    input.addEventListener('blur', () => {
+      const raw = input.value.trim(); if (!raw) { showWheel(); return; }
+      const p = cfg.parse(raw);
+      if (p) input.value = p.text ?? cfg.format(p.cols);
+      else if (cfg.strict !== false) setBad(true); else showWheel();
+    });
+    return {
+      input, showWheel,
+      // the typed value if it is valid; null if the field was left empty; false if invalid (error shown)
+      check() {
+        const raw = input.value.trim(); if (!raw) return null;
+        const p = cfg.parse(raw); if (p) return p;
+        if (cfg.strict === false) return null;
+        setBad(true); input.focus(); return false;
+      }
+    };
+  }
+
+  function open({ title = '', cols = [], onDone, note = '', type = null }) {
     close(true);
     const root = document.createElement('div'); root.className = 'sheet';
     root.innerHTML = `<div class="sheet-bg"></div><div class="sheet-panel" role="dialog" aria-modal="true" aria-label="${escH(title)}"><div class="sheet-grip"></div>
       <div class="sheet-head"><button type="button" class="sheet-link" data-x>Cancel</button><b>${escH(title)}</b><button type="button" class="sheet-link ok" data-ok>Done</button></div>
+      ${type ? typeFieldHTML(type) : ''}
       <div class="sheet-cols"><div class="sheet-hl"></div>${cols.map((c, i) => c.sep != null ? `<div class="sheet-sep">${escH(c.sep)}</div>` : `<div class="sheet-col" data-c="${i}" style="flex:${c.flex || 1}"></div>`).join('')}</div>
       ${note ? `<p class="sheet-note">${escH(note)}</p>` : ''}
       <button type="button" class="btn primary block sheet-done" data-ok>Done</button></div>`;
     document.body.appendChild(root);
     document.body.classList.add('sheet-open');
-    const wheels = [];
+    const wheels = []; let tf = null;
     cols.forEach((c, i) => {
       if (c.sep != null) return;
-      c._w = new Wheel(root.querySelector(`.sheet-col[data-c="${i}"]`), { items: c.items, value: c.value, size: 44, visible: 5, hl: false, label: c.label || title, onChange: c.onChange });
+      c._w = new Wheel(root.querySelector(`.sheet-col[data-c="${i}"]`), { items: c.items, value: c.value, size: 44, visible: 5, hl: false, label: c.label || title,
+        onChange: (...a) => { if (c.onChange) c.onChange(...a); if (tf) tf.showWheel(); } });
       wheels.push(c._w);
     });
+    if (type) tf = bindTypeField(root.querySelector('.sheet-panel'), type, wheels);
     requestAnimationFrame(() => requestAnimationFrame(() => { root.classList.add('in'); wheels.forEach(w => w.refresh()); }));
     const finish = ok => {
+      if (ok && tf) {
+        const p = tf.check();
+        if (p === false) { if (window.FX) FX.buzz(30); return; }          // typed something invalid: keep the sheet open
+        if (p) { close(); if (type.done) type.done(p.value); return; }
+      }
       const vals = cols.filter(c => c._w).map(c => c._w.value);
       close();
       if (ok && onDone) onDone(vals);
@@ -206,6 +259,7 @@ const Picker = (() => {
     // swipe the handle / title bar down to dismiss
     const panel = root.querySelector('.sheet-panel');
     root.querySelectorAll('.sheet-grip, .sheet-head').forEach(h => h.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
       const y0 = e.clientY; let dy = 0; panel.style.transition = 'none';
       const mv = ev => { dy = Math.max(0, ev.clientY - y0); panel.style.transform = `translateY(${dy}px)`; };
       const up = () => {
@@ -215,13 +269,20 @@ const Picker = (() => {
       };
       window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
     }));
-    cur = { root, finish, wheels };
-    setTimeout(() => { if (wheels[0]) wheels[0].el.focus({ preventScroll: true }); }, 380);
+    // keep the sheet above the on-screen keyboard while typing
+    const vv = window.visualViewport;
+    const fit = () => { if (vv) root.style.setProperty('--kb', Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + 'px'); };
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    const unfit = () => { if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); } };
+    cur = { root, finish, wheels, input: tf && tf.input, unfit };
+    setTimeout(() => { if (cur && cur.root === root && wheels[0] && document.activeElement !== (tf && tf.input)) wheels[0].el.focus({ preventScroll: true }); }, 380);
     return cur;
   }
   function close(instant) {
     if (!cur) return;
-    const { root, wheels } = cur; cur = null;
+    const { root, wheels, unfit } = cur; cur = null;
+    if (unfit) unfit();
+    if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
     document.body.classList.remove('sheet-open');
     wheels.forEach(w => Wheel.all.delete(w));
     if (instant) { root.remove(); return; }
@@ -232,31 +293,91 @@ const Picker = (() => {
     if (!cur) return;
     if (e.key === 'Escape') cur.finish(false);
     else if (e.key === 'Enter') { e.preventDefault(); cur.finish(true); }
+    // just start typing: keys go to the type field even while a wheel has focus
+    else if (cur.input && document.activeElement !== cur.input && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+      cur.input.focus(); cur.input.value = '';
+    }
   });
+
+  /* ---- parsers for typed values ---- */
+  const num = (s, commaDecimal) => {
+    let t = String(s).trim().replace(/\s+/g, '');
+    t = commaDecimal ? t.replace(',', '.') : t.replace(/,/g, '');
+    if (!/^-?\d*\.?\d+$|^-?\d+\.$/.test(t)) return NaN;
+    return parseFloat(t);
+  };
+  const decs = step => (String(step).split('.')[1] || '').length;
+  const nearestOf = (arr, x) => arr.reduce((b, v) => Math.abs(v - x) < Math.abs(b - x) ? v : b, arr[0]);
+  function parseTime(s) {
+    let t = String(s).toLowerCase().replace(/\s+/g, '');
+    const ap = (t.match(/(am|pm|a|p)$/) || [])[1]; if (ap) t = t.slice(0, -ap.length);
+    let h, m;
+    const sep = t.match(/^(\d{1,2})[:.h](\d{1,2})$/);
+    if (sep) { h = +sep[1]; m = +sep[2]; }
+    else if (/^\d{1,4}$/.test(t)) { if (t.length <= 2) { h = +t; m = 0; } else { h = +t.slice(0, -2); m = +t.slice(-2); } }
+    else return null;
+    if (ap) { if (h < 1 || h > 12) return null; h = h % 12 + (ap[0] === 'p' ? 12 : 0); }
+    if (h > 23 || m > 59) return null;
+    return { cols: [h, m], value: `${p2(h)}:${p2(m)}`, text: `${p2(h)}:${p2(m)}` };
+  }
+  const autoTime = v => /[a-z]/i.test(v) ? v : (d => d.length > 2 ? d.slice(0, -2) + ':' + d.slice(-2) : d)(v.replace(/\D/g, '').slice(0, 4));
+  function parseDate(s, min, max) {
+    const t = String(s).trim().toLowerCase(); let d, mo, y;
+    let m1 = t.match(/^(\d{1,2})[\/.\- ](\d{1,2})[\/.\- ](\d{2,4})$/), m2 = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), m3 = t.match(/^(\d{1,2})\s*([a-z]{3,})\.?\s*(\d{2,4})?$/);
+    if (m2) { y = +m2[1]; mo = +m2[2]; d = +m2[3]; }
+    else if (m1) { d = +m1[1]; mo = +m1[2]; y = +m1[3]; }
+    else if (m3) { d = +m3[1]; mo = MON.findIndex(x => m3[2].startsWith(x.toLowerCase())) + 1; y = m3[3] ? +m3[3] : Number(String(max).slice(0, 4)); }
+    else return null;
+    if (y < 100) y += 2000;
+    if (!mo || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return null;
+    const iso = `${y}-${p2(mo)}-${p2(d)}`; if (iso < min || iso > max) return null;
+    return { cols: [d, mo, y], value: iso, text: `${p2(d)}/${p2(mo)}/${y}` };
+  }
+  const autoDate = v => /[a-z]/i.test(v) ? v : (d => [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join('/'))(v.replace(/\D/g, '').slice(0, 8));
+  const nice = iso => { const [y, m, d] = iso.split('-'); return `${+d} ${MON[+m - 1]} ${y}`; };
 
   function number({ title, min, max, step = 1, value, unit = '', note, onDone }) {
     const v0 = value == null || value === '' || isNaN(value) ? min : Number(value);
+    const dp = Math.max(decs(step), step < 1 ? 1 : 0), comma = step < 1;
+    const fmt = x => dp ? Number(x).toFixed(dp) : (Math.abs(x) >= 10000 ? Number(x).toLocaleString('en-IN') : String(x));
+    const show = x => dp ? String(Math.round(x * 10 ** dp) / 10 ** dp) : String(x);
+    const type = { unit, mode: dp ? 'decimal' : 'numeric', placeholder: `${show(min)}–${show(max)}`, hint: 'Type it, or scroll the wheel', bad: `Enter a number from ${fmt(min)} to ${fmt(max)}`,
+      done: v => onDone(v) };
     if (Math.abs(step - 0.1) < 1e-9) {
       const iv = Math.floor(v0 + 1e-9), dv = Math.round((v0 - iv) * 10) % 10;
-      return open({ title, note, cols: [{ items: Wheel.range(Math.floor(min), Math.floor(max)), value: iv, flex: 1.4 }, { sep: '.' }, { items: Wheel.range(0, 9), value: dv, flex: .8 }, ...(unit ? [{ sep: unit }] : [])],
+      Object.assign(type, {
+        format: ([a, b]) => show(a + b / 10),
+        parse: s => { const x = Math.round(num(s, true) * 10) / 10; if (!(x >= min && x <= max)) return null; const a = Math.floor(x + 1e-9); return { cols: [a, Math.round((x - a) * 10) % 10], value: x, text: show(x) }; } });
+      return open({ title, note, type, cols: [{ items: Wheel.range(Math.floor(min), Math.floor(max)), value: iv, flex: 1.4 }, { sep: '.' }, { items: Wheel.range(0, 9), value: dv, flex: .8 }, ...(unit ? [{ sep: unit }] : [])],
         onDone: ([a, b]) => onDone(Math.round((a + b / 10) * 10) / 10) });
     }
-    const dec = (String(step).split('.')[1] || '').length;
-    const fmt = x => dec ? x.toFixed(dec) : (Math.abs(x) >= 10000 ? x.toLocaleString('en-IN') : String(x));
-    return open({ title, note, cols: [{ items: Wheel.range(min, max, step, fmt), value: v0, flex: 2 }, ...(unit ? [{ sep: unit }] : [])], onDone: ([a]) => onDone(a) });
+    const grid = Wheel.range(min, max, step, fmt);
+    Object.assign(type, {
+      format: ([a]) => show(a),
+      // a typed value is kept as typed (e.g. 9137 steps); the wheel just shows the nearest step
+      parse: s => { const x = Math.round(num(s, comma) * 10 ** dp) / 10 ** dp; if (!(x >= min && x <= max)) return null; return { cols: [nearestOf(grid.map(g => g.v), x)], value: x, text: show(x) }; } });
+    return open({ title, note, type, cols: [{ items: grid, value: v0, flex: 2 }, ...(unit ? [{ sep: unit }] : [])], onDone: ([a]) => onDone(a) });
   }
   function list({ title, values, value, unit = '', fmt = v => String(v), onDone }) {
-    return open({ title, cols: [{ items: values.map(v => ({ v, label: fmt(v) })), value, flex: 2 }, ...(unit ? [{ sep: unit }] : [])], onDone: ([a]) => onDone(a) });
+    const lo = Math.min(...values), hi = Math.max(...values);
+    const type = { unit, mode: 'decimal', placeholder: `${fmt(lo)}–${fmt(hi)}`, bad: `Enter a number from ${fmt(lo)} to ${fmt(hi)}`, done: v => onDone(v),
+      format: ([a]) => fmt(a),
+      parse: s => { const x = Math.round(num(s, true) * 100) / 100; if (!(x > 0 && x >= lo && x <= hi)) return null; return { cols: [nearestOf(values, x)], value: x, text: fmt(x) }; } };
+    return open({ title, type, cols: [{ items: values.map(v => ({ v, label: fmt(v) })), value, flex: 2 }, ...(unit ? [{ sep: unit }] : [])], onDone: ([a]) => onDone(a) });
   }
   function time({ title, value, onDone }) {
     const [h, m] = String(value || '07:00').split(':').map(Number);
-    return open({ title, cols: [{ items: Wheel.range(0, 23, 1, p2), value: h || 0 }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m || 0 }],
+    const type = { mode: 'numeric', placeholder: 'HH:MM', hint: 'Type it (e.g. 0730 or 2215), or scroll', bad: 'Use 24-hour time, like 07:30 or 22:15', auto: autoTime,
+      format: ([a, b]) => `${p2(a)}:${p2(b)}`, parse: parseTime, done: v => onDone(v) };
+    return open({ title, type, cols: [{ items: Wheel.range(0, 23, 1, p2), value: h || 0 }, { sep: ':' }, { items: Wheel.range(0, 59, 1, p2), value: m || 0 }],
       onDone: ([a, b]) => onDone(`${p2(a)}:${p2(b)}`) });
   }
   function date({ title, value, min, max, onDone }) {
     const [y, mo, d] = String(value).split('-').map(Number);
     const y0 = Number(String(min).slice(0, 4)), y1 = Number(String(max).slice(0, 4));
-    return open({ title, cols: [{ items: Wheel.range(1, 31, 1, p2), value: d }, { items: MON.map((m, i) => ({ v: i + 1, label: m })), value: mo, flex: 1.3 }, { items: Wheel.range(y0, y1), value: y, flex: 1.3 }],
+    const type = { mode: 'numeric', placeholder: 'DD/MM/YYYY', hint: 'Type it as DD/MM/YYYY, or scroll', bad: `Pick a date from ${nice(min)} to ${nice(max)}`, auto: autoDate,
+      format: ([dd, mm, yy]) => `${p2(Math.min(dd, new Date(yy, mm, 0).getDate()))}/${p2(mm)}/${yy}`, parse: s => parseDate(s, min, max), done: v => onDone(v) };
+    return open({ title, type, cols: [{ items: Wheel.range(1, 31, 1, p2), value: d }, { items: MON.map((m, i) => ({ v: i + 1, label: m })), value: mo, flex: 1.3 }, { items: Wheel.range(y0, y1), value: y, flex: 1.3 }],
       onDone: ([dd, mm, yy]) => {
         const last = new Date(yy, mm, 0).getDate();
         let s = `${yy}-${p2(mm)}-${p2(Math.min(dd, last))}`;
@@ -265,7 +386,14 @@ const Picker = (() => {
       } });
   }
   function options({ title, items, value, onDone }) {
-    return open({ title, cols: [{ items, value }], onDone: ([a]) => onDone(a) });
+    const labels = items.map(it => plain(it.label));
+    const find = s => { const q = s.trim().toLowerCase(); if (!q) return -1; let i = labels.findIndex(l => l.toLowerCase().startsWith(q)); if (i < 0) i = labels.findIndex(l => l.toLowerCase().includes(q)); return i; };
+    const type = { mode: 'text', placeholder: 'Type to search', hint: 'Type a few letters, or scroll', strict: false, done: v => onDone(v),
+      format: ([a]) => labels[items.findIndex(it => it.v === a)] || '',
+      parse: s => { const i = find(s); return i < 0 ? null : { cols: [items[i].v], value: items[i].v, text: labels[i] }; } };
+    return open({ title, type, cols: [{ items, value }], onDone: ([a]) => onDone(a) });
   }
-  return { open, close, number, list, time, date, options, isOpen: () => !!cur };
+  /* inline wheels outside a sheet (setup wizard) get the same type field */
+  function attachType(container, cfg, wheels) { container.insertAdjacentHTML('afterbegin', typeFieldHTML(cfg)); return bindTypeField(container, cfg, wheels); }
+  return { open, close, number, list, time, date, options, attachType, parseNum: num, isOpen: () => !!cur };
 })();

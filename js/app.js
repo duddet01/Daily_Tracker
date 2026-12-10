@@ -1502,14 +1502,14 @@ function renderWizard(dir = '') {
       <button class="wiz-other ${d.gender === 'other' ? 'on' : ''}" data-action="wiz-set" data-k="gender" data-v="other">Other / prefer not to say</button>`;
     canNext = !!d.gender;
   } else if (s === 'age') {
-    title = 'How old are you?'; strip = 'Scroll the wheel. Your metabolism changes with age.';
-    body = `<div class="wiz-wheels"><div class="big" data-mount="age"></div><span class="unit">years</span></div>`;
+    title = 'How old are you?'; strip = 'Type it or scroll the wheel. Your metabolism changes with age.';
+    body = `<div class="wiz-typed" data-tf="age"><div class="wiz-wheels"><div class="big" data-mount="age"></div><span class="unit">years</span></div></div>`;
   } else if (s === 'height') {
-    title = 'What is your height?'; strip = 'Scroll the ruler, in centimetres (5 ft 7 in ≈ 170 cm).';
-    body = `<div class="wiz-big"><span data-wv="height">${d.height}</span><small>cm</small></div><div class="ruler-box light" style="width:100%"><div data-mount="height"></div></div>`;
+    title = 'What is your height?'; strip = 'Type it or slide the ruler, in centimetres (5 ft 7 in ≈ 170 cm).';
+    body = `<div class="wiz-typed" data-tf="height"><div class="ruler-box light" style="width:100%"><div data-mount="height"></div></div></div>`;
   } else if (s === 'weight') {
-    title = 'What is your weight?'; strip = 'Scroll both wheels. You can log changes later in Profile.';
-    body = `<div class="wiz-wheels"><div class="big" data-mount="wInt" style="flex:1.3"></div><span class="unit">.</span><div class="big" data-mount="wDec" style="flex:.8"></div><span class="unit">kg</span></div>`;
+    title = 'What is your weight?'; strip = 'Type it or scroll the wheels. You can log changes later in Profile.';
+    body = `<div class="wiz-typed" data-tf="weight"><div class="wiz-wheels"><div class="big" data-mount="wInt" style="flex:1.3"></div><span class="unit">.</span><div class="big" data-mount="wDec" style="flex:.8"></div><span class="unit">kg</span></div></div>`;
   } else if (s === 'goal') {
     title = 'What is your goal?'; strip = 'This sets your daily calorie target.';
     body = `<div class="opt-list">${GOAL_OPTS.map(([v, t, sub]) => `<button class="opt ${d.goal === v ? 'on' : ''}" data-action="wiz-set" data-k="goal" data-v="${v}">${t}<small>${sub}</small></button>`).join('')}</div>
@@ -1535,13 +1535,32 @@ function renderWizard(dir = '') {
   mountWizWheels();
 }
 function mountWizWheels() {
-  const d = wiz.d, m = k => $(`#wizInner [data-mount="${k}"]`);
-  if (m('age')) new Wheel(m('age'), { items: Wheel.range(13, 90), value: d.age, size: 56, visible: 5, label: 'Age', onChange: v => { wiz.d.age = v; } });
-  if (m('height')) new Wheel(m('height'), { axis: 'x', variant: 'ruler', size: 12, items: Wheel.ruler(120, 220), value: d.height, label: 'Height in cm', onChange: v => { wiz.d.height = v; const sp = $('#wizInner [data-wv="height"]'); if (sp) sp.textContent = v; } });
+  const d = wiz.d, m = k => $(`#wizInner [data-mount="${k}"]`), box = k => $(`#wizInner [data-tf="${k}"]`);
+  let tf = null; const sync = () => tf && tf.showWheel();
+  // a typed whole number in [lo, hi]
+  const whole = (lo, hi, unit, set) => ({ unit, mode: 'numeric', placeholder: `${lo}–${hi}`, bad: `Enter a number from ${lo} to ${hi}`,
+    format: ([a]) => String(a), onLive: p => set(p.value),
+    parse: s => { const x = Math.round(Picker.parseNum(s, false)); return x >= lo && x <= hi ? { cols: [x], value: x, text: String(x) } : null; } });
+  const typeOn = (k, cfg, wheels) => {
+    tf = Picker.attachType(box(k), cfg, wheels);
+    tf.input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); tf.input.blur(); } });
+  };
+  if (m('age')) {
+    const w = new Wheel(m('age'), { items: Wheel.range(13, 90), value: d.age, size: 56, visible: 5, label: 'Age', onChange: v => { wiz.d.age = v; sync(); } });
+    typeOn('age', whole(13, 90, 'years', v => { wiz.d.age = v; }), [w]);
+  }
+  if (m('height')) {
+    const w = new Wheel(m('height'), { axis: 'x', variant: 'ruler', size: 12, items: Wheel.ruler(120, 220), value: d.height, label: 'Height in cm', onChange: v => { wiz.d.height = v; sync(); } });
+    typeOn('height', whole(120, 220, 'cm', v => { wiz.d.height = v; }), [w]);
+  }
   if (m('wInt')) {
     const w0 = Number(d.weight) || 60, i0 = Math.floor(w0), d0 = Math.round((w0 - i0) * 10) % 10;
-    new Wheel(m('wInt'), { items: Wheel.range(30, 160), value: i0, size: 56, label: 'Weight, whole kg', onChange: v => { const dec = Math.round((Number(wiz.d.weight) % 1) * 10) % 10; wiz.d.weight = Math.round((v + dec / 10) * 10) / 10; } });
-    new Wheel(m('wDec'), { items: Wheel.range(0, 9), value: d0, size: 56, label: 'Weight, tenths of a kg', onChange: v => { wiz.d.weight = Math.round((Math.floor(Number(wiz.d.weight)) + v / 10) * 10) / 10; } });
+    const a = new Wheel(m('wInt'), { items: Wheel.range(30, 160), value: i0, size: 56, label: 'Weight, whole kg', onChange: v => { const dec = Math.round((Number(wiz.d.weight) % 1) * 10) % 10; wiz.d.weight = Math.round((v + dec / 10) * 10) / 10; sync(); } });
+    const b = new Wheel(m('wDec'), { items: Wheel.range(0, 9), value: d0, size: 56, label: 'Weight, tenths of a kg', onChange: v => { wiz.d.weight = Math.round((Math.floor(Number(wiz.d.weight)) + v / 10) * 10) / 10; sync(); } });
+    const show = x => String(Math.round(x * 10) / 10);
+    typeOn('weight', { unit: 'kg', mode: 'decimal', placeholder: '30–160', bad: 'Enter a weight from 30 to 160.9 kg',
+      format: ([i, f]) => show(i + f / 10), onLive: p => { wiz.d.weight = p.value; },
+      parse: s => { const x = Math.round(Picker.parseNum(s, true) * 10) / 10; if (!(x >= 30 && x < 161)) return null; const i = Math.floor(x + 1e-9); return { cols: [i, Math.round((x - i) * 10) % 10], value: x, text: show(x) }; } }, [a, b]);
   }
 }
 function wizardFinish() {

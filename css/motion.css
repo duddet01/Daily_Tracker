@@ -475,3 +475,34 @@ body.sheet-open { overflow: hidden; }
 .cal-key { display: inline-flex; align-items: center; gap: 5px; }
 .cal-key b { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .cal-keys { margin-top: 8px; justify-content: flex-start; gap: 16px; }
+
+/* ---------- "type it" field above the wheels ---------- */
+.sheet-type { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 4px 16px; min-height: 58px; border-radius: 20px; cursor: text;
+  background: var(--card-2); box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); transition: box-shadow .25s ease, background .25s ease; }
+.sheet-type:focus-within { background: rgba(226,241,99,.06); box-shadow: inset 0 0 0 2px var(--lime), 0 0 0 6px rgba(226,241,99,.1); }
+.st-icw { display: inline-flex; width: 22px; justify-content: center; flex-shrink: 0; }
+.st-ic { width: 18px; height: 18px; color: var(--muted); transition: color .25s, transform .25s; }
+.sheet-type:focus-within .st-ic { color: var(--lime); transform: rotate(-8deg) scale(1.08); }
+.st-in { flex: 1; min-width: 0; width: 100%; border: 0; outline: none; background: none; padding: 8px 0; margin: 0; box-shadow: none;
+  color: var(--ink); font: inherit; font-size: 1.6rem; font-weight: 800; letter-spacing: -.01em; text-align: center; font-variant-numeric: tabular-nums; caret-color: var(--lime); }
+.st-in::placeholder { color: var(--muted); opacity: .6; font-weight: 600; font-size: 1.05rem; }
+.st-in::selection { background: rgba(226,241,99,.35); }
+.st-unit { flex-shrink: 0; min-width: 22px; text-align: right; color: var(--muted); font-weight: 700; font-size: .9rem; }
+.sheet-hint { margin: 7px 0 2px; text-align: center; font-size: .74rem; color: var(--muted); min-height: 1.1em; transition: color .2s; }
+.sheet-type.bad { box-shadow: inset 0 0 0 2px var(--bad), 0 0 0 6px rgba(255,122,122,.12); }
+.sheet-type.bad .st-ic { color: var(--bad); }
+.sheet-type.bad + .sheet-hint { color: var(--bad); font-weight: 600; }
+.sheet-type.shake { animation: shake .4s; }
+[data-theme="light"] .sheet-type { box-shadow: inset 0 0 0 1px rgba(30,20,70,.06); }
+[data-theme="light"] .sheet-type:focus-within { background: #fff; box-shadow: inset 0 0 0 2px var(--purple), 0 0 0 6px rgba(137,108,254,.12); }
+[data-theme="light"] .sheet-type:focus-within .st-ic { color: var(--purple); }
+[data-theme="light"] .st-in { caret-color: var(--purple); }
+[data-theme="light"] .st-in::selection { background: rgba(137,108,254,.25); }
+/* the sheet rides above the phone keyboard */
+@media (max-width: 899px) { .sheet-panel { bottom: var(--kb, 0px); transition-property: transform, bottom; } }
+/* setup wizard */
+.wiz-typed { width: 100%; max-width: 320px; display: flex; flex-direction: column; align-items: center; }
+.wiz-typed > .sheet-type { width: 100%; margin: 0; min-height: 70px; }
+.wiz-typed > .sheet-type .st-in { font-size: 2.3rem; }
+.wiz-typed > .sheet-hint { margin-bottom: 14px; }
+.wiz-typed .ruler-box { margin-top: 4px; }
