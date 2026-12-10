@@ -116,6 +116,21 @@ def alarm_audio_playing():
     return False
 
 
+def diag(label):
+    """Print what Android says about our alarms, sound and logs (artifacts can't always be fetched)."""
+    print(f'----- {label} -----')
+    for line in adb('logcat', '-d', '-s', 'DTRing:*', 'AndroidRuntime:E', 'MediaPlayer:*', 'MediaPlayerNative:*').splitlines()[-25:]:
+        print('  log', line[:220])
+    a = shell('dumpsys audio')
+    for line in a.splitlines():
+        if 'usage=' in line.lower() and ('alarm' in line.lower() or PKG[:10] in line or 'state:' in line):
+            print('  audio', line.strip()[:220])
+    al = shell('dumpsys alarm')
+    print('  alarms pending for app:', al.count(PKG))
+    adb('logcat', '-c')
+    sys.stdout.flush()
+
+
 def wait_for(fn, secs, step=1.0):
     end = time.time() + secs
     while time.time() < end:
@@ -174,15 +189,17 @@ def main():
       save(); renderAll();
       return { tm, at: d.getTime(), key: 'm1@' + tm, day: today() };
     })()""")
-    print('medicine due at', due)
+    print('medicine due at', due, flush=True)
     time.sleep(3)
     st = page.js("(Capacitor.Plugins.Ringtone || Capacitor.registerPlugin('Ringtone')).status()")
     print('status:', st)
     record('reminders handed to Android', st and st.get('scheduled', 0) >= 2, f"scheduled={st and st.get('scheduled')} exact={st and st.get('exact')}")
 
     # 1. test reminder with the app open
+    adb('logcat', '-c')
     page.js("Native.test()")
-    time.sleep(8)
+    time.sleep(11)
+    diag('after the test reminder (app open)')
     shot('1-test-open')
     n = our_notifications()
     record('test: notification shown', any('Test reminder' in t for t, _ in n), str(n))
@@ -201,6 +218,7 @@ def main():
     print(f'waiting {wait:.0f} s for the medicine reminder')
     time.sleep(max(0, wait))
     shot('2-med-killed')
+    diag('medicine reminder with the app killed')
     n = our_notifications()
     record('killed: medicine notification shown', any('Vitamin D' in t for t, _ in n), str(n))
     record('killed: ringtone playing on the alarm stream', alarm_audio_playing())
@@ -233,6 +251,7 @@ def main():
     home_and_kill()
     time.sleep(32)
     shot('5-water-killed')
+    diag('water reminder with the app killed')
     record('killed: water reminder shown', any('drink water' in t for t, _ in our_notifications()), str(our_notifications()))
     record('killed: water reminder rings', alarm_audio_playing())
 

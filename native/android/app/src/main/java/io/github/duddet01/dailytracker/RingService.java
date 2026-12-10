@@ -20,6 +20,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.util.Log;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -173,6 +174,7 @@ public class RingService extends Service {
             }
         }
         player = start(soundUri(this, ring, false), attrs);
+        Log.i("DTRing", "sound " + soundUri(this, ring, false) + (player == null ? " FAILED" : " playing"));
         if (player == null) player = start(soundUri(this, new JSONObject(), false), attrs);   // your own sound is gone: use the chime
     }
 
@@ -190,6 +192,7 @@ public class RingService extends Service {
             handler.postDelayed(fadeIn, 300);
             return p;
         } catch (Exception e) {
+            Log.w("DTRing", "could not play " + uri, e);
             p.release();
             return null;
         }

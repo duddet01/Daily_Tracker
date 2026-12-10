@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -106,6 +107,7 @@ final class AlarmStore {
 
     /** Replaces every scheduled reminder with this list. */
     static synchronized void replaceAll(Context c, JSONArray next) {
+        Log.i("DTRing", "replace all: " + next.length() + " reminders");
         JSONArray old = alarms(c);
         for (int i = 0; i < old.length(); i++) {
             JSONObject a = old.optJSONObject(i);
@@ -180,6 +182,7 @@ final class AlarmStore {
         int id = a.optInt("id");
         long at = Math.max(a.optLong("at"), System.currentTimeMillis() + 1000);
         PendingIntent pi = timerIntent(c, id, PendingIntent.FLAG_UPDATE_CURRENT);
+        Log.i("DTRing", "set " + id + " in " + (at - System.currentTimeMillis()) / 1000 + " s, clock=" + a.optBoolean("clock") + " exact=" + canExact(c));
         try {
             if (canExact(c)) {
                 if (a.optBoolean("clock")) {
