@@ -67,7 +67,7 @@ class Page:
                 break
             except Exception:
                 time.sleep(1)
-        self.ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=60)
+        self.ws = websocket.create_connection(page['webSocketDebuggerUrl'], timeout=60, suppress_origin=True)
         self.n = 0
 
     def js(self, expr, wait=True):
